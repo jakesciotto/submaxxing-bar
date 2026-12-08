@@ -125,9 +125,8 @@ final class UsageStore {
         let items: [(id: ProviderID, percent: Double)] = visible.compactMap { id in
             let choice = settings.menuBarChoice(for: id)
             guard choice != AppSettings.off, let snapshot = entries[id]?.snapshot else { return nil }
-            if choice != AppSettings.highest,
-               let meter = snapshot.meters.first(where: { $0.kind == .quota && $0.label == choice }) {
-                return (id, meter.usedPercent)
+            if choice != AppSettings.highest, let percent = snapshot.percent(for: choice) {
+                return (id, percent)
             }
             return snapshot.peakPercent.map { (id, $0) }
         }

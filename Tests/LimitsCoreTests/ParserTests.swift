@@ -119,6 +119,9 @@ let cursorEncryptedToken = "cursor-safe-storage:v1:djEwghcbhtGUZrQfNzxvURNwsGxX0
     #expect(snapshot.meters.map(\.usedPercent) == [50, 25, 0])
     #expect(snapshot.meters[0].resetsAt == ISO8601DateFormatter().date(from: "2026-11-11T23:25:10Z"))
     #expect(snapshot.peakPercent == 50)
+    #expect(snapshot.groups == ["Session"])
+    #expect(snapshot.percent(for: "Session") == 50)
+    #expect(snapshot.percent(for: "Gemini weekly") == 25)
 }
 
 @Test func antigravityTreatsAnOmittedRemainingFractionAsExhausted() throws {
@@ -142,4 +145,21 @@ let cursorEncryptedToken = "cursor-safe-storage:v1:djEwghcbhtGUZrQfNzxvURNwsGxX0
     """
     #expect(AntigravityProvider.port(inLog: log) == 60840)
     #expect(AntigravityProvider.port(inLog: "Starting ACP server") == nil)
+}
+
+@Test func antigravityRetriesTheQuotaRequestUntilAgyFinishesSignIn() async throws {
+    var attempts = 0
+    let result = try await AntigravityProvider.retry(until: Date().addingTimeInterval(5), every: .milliseconds(1), while: { true }) {
+        attempts += 1
+        if attempts < 3 { throw FetchError.http(500) }
+        return "quota"
+    }
+    #expect(result == "quota")
+    #expect(attempts == 3)
+
+    await #expect(throws: FetchError.http(500)) {
+        try await AntigravityProvider.retry(until: Date().addingTimeInterval(5), every: .milliseconds(1), while: { false }) {
+            throw FetchError.http(500)
+        }
+    }
 }

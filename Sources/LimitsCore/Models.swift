@@ -26,13 +26,15 @@ public struct Meter: Sendable, Equatable, Codable, Identifiable {
     public let resetsAt: Date?
     public let detail: String?
     public let kind: Kind
+    public let group: String?
 
-    public init(label: String, usedPercent: Double, resetsAt: Date? = nil, detail: String? = nil, kind: Kind = .quota) {
+    public init(label: String, usedPercent: Double, resetsAt: Date? = nil, detail: String? = nil, kind: Kind = .quota, group: String? = nil) {
         self.label = label
         self.usedPercent = usedPercent
         self.resetsAt = resetsAt
         self.detail = detail
         self.kind = kind
+        self.group = group
     }
 }
 
@@ -50,6 +52,14 @@ public struct UsageSnapshot: Sendable, Equatable, Codable {
     }
 
     public var peakPercent: Double? { meters.filter { $0.kind == .quota }.map(\.usedPercent).max() }
+
+    public var groups: [String] {
+        meters.filter { $0.kind == .quota }.compactMap(\.group).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+    }
+
+    public func percent(for choice: String) -> Double? {
+        meters.filter { $0.kind == .quota && ($0.label == choice || $0.group == choice) }.map(\.usedPercent).max()
+    }
 }
 
 public struct FetchResult: Sendable {

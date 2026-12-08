@@ -154,7 +154,8 @@ struct ProviderRow: View {
     }
 
     private var meterChoices: [String] {
-        var labels = store.entries[id]?.snapshot?.meters.filter { $0.kind == .quota }.map(\.label) ?? []
+        let snapshot = store.entries[id]?.snapshot
+        var labels = (snapshot?.groups ?? []) + (snapshot?.meters.filter { $0.kind == .quota }.map(\.label) ?? [])
         let current = settings.menuBarChoice(for: id)
         if current != AppSettings.off, current != AppSettings.highest, !labels.contains(current) {
             labels.append(current)

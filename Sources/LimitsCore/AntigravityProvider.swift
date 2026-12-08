@@ -36,22 +36,42 @@ public struct AntigravityProvider: UsageProvider {
         }
 
         try? input.fileHandleForWriting.write(contentsOf: Self.openSession(cwd: work.path))
-        let port = try await Self.waitForPort(log: log, process: process)
+        let deadline = Date().addingTimeInterval(Self.startTimeout)
+        let port = try await Self.waitForPort(log: log, process: process, deadline: deadline)
+        let data: Data
         do {
-            let data = try await HTTP.post(
-                URL(string: "http://127.0.0.1:\(port)/\(Self.quotaPath)")!,
-                body: Data("{}".utf8),
-                headers: [
-                    "Content-Type": "application/json",
-                    "Connect-Protocol-Version": "1",
-                    "x-codeium-csrf-token": token,
-                ],
-                rejected: { .badResponse("agy refused the request (\($0)).") }
-            )
-            return try FetchResult.parse(data) { try AntigravityParser.parse($0, now: Date()) }
+            data = try await Self.retry(until: deadline, while: { process.isRunning }) {
+                try await HTTP.post(
+                    URL(string: "http://127.0.0.1:\(port)/\(Self.quotaPath)")!,
+                    body: Data("{}".utf8),
+                    headers: [
+                        "Content-Type": "application/json",
+                        "Connect-Protocol-Version": "1",
+                        "x-codeium-csrf-token": token,
+                    ],
+                    rejected: { .badResponse("agy refused the request (\($0)).") }
+                )
+            }
         } catch {
             if !Self.signedIn(log: Self.read(log)) { throw FetchError.needsSignIn("Signed out. Run agy.") }
             throw error
+        }
+        return try FetchResult.parse(data) { try AntigravityParser.parse($0, now: Date()) }
+    }
+
+    static func retry<T>(
+        until deadline: Date,
+        every interval: Duration = .milliseconds(300),
+        while running: () -> Bool,
+        _ attempt: () async throws -> T
+    ) async throws -> T {
+        while true {
+            do {
+                return try await attempt()
+            } catch {
+                guard running(), Date() < deadline else { throw error }
+                try await Task.sleep(for: interval)
+            }
         }
     }
 
@@ -86,8 +106,7 @@ public struct AntigravityProvider: UsageProvider {
         }
     }
 
-    static func waitForPort(log: URL, process: Process) async throws -> Int {
-        let deadline = Date().addingTimeInterval(startTimeout)
+    static func waitForPort(log: URL, process: Process, deadline: Date) async throws -> Int {
         while true {
             try await Task.sleep(for: .milliseconds(150))
             let text = read(log)
@@ -130,7 +149,8 @@ public enum AntigravityParser {
                 meters.append(Meter(
                     label: "\(name) \(window)",
                     usedPercent: min(100, max(0, (1 - remaining) * 100)),
-                    resetsAt: JSONValue.date(bucket["resetTime"])
+                    resetsAt: JSONValue.date(bucket["resetTime"]),
+                    group: window == "5h" ? "Session" : nil
                 ))
             }
         }
