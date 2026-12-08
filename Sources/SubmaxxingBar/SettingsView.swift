@@ -76,7 +76,7 @@ struct SettingsView: View {
                         Button("Copy") { Task { await store.copyDiagnostics() } }
                     } label: {
                         Text("Diagnostics")
-                        Text(store.diagnosticsMessage ?? "No tokens included.")
+                        Text(store.diagnosticsMessage ?? "No tokens or account details.")
                     }
                 } footer: {
                     Text("\(AppInfo.name) \(AppInfo.version)").face(10).foregroundStyle(.tertiary)

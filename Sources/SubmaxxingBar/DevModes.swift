@@ -56,10 +56,10 @@ enum Diagnostics {
                 if !result.context.isEmpty {
                     lines.append("-- plan source: " + result.context.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " "))
                 }
-                lines.append("-- raw response\n" + String(decoding: result.raw, as: UTF8.self))
+                lines.append("-- raw response, redacted\n" + Redaction.redact(result.raw))
             } catch let failure as ParseFailure {
                 lines.append("error: \(failure.error.message)")
-                lines.append("-- raw response\n" + String(decoding: failure.raw, as: UTF8.self))
+                lines.append("-- raw response, redacted\n" + Redaction.redact(failure.raw))
             } catch {
                 lines.append("error: \(FetchError.wrap(error).message)")
             }

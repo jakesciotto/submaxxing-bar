@@ -113,15 +113,24 @@ actor CursorKeychain {
     static let shared = CursorKeychain()
     static let service = "Cursor Safe Storage"
     static let account = "Cursor Key"
-    static let denied = FetchError.needsSignIn("Keychain access denied. Click refresh to retry.")
+    static let consentKey = "cursorKeychainConsent"
+    static let hint = "In the Keychain prompt, click Allow, not Always Allow."
+    static let needsConsent = FetchError.needsSignIn("Click refresh to read the Cursor key. \(hint)")
+    static let denied = FetchError.needsSignIn("Keychain access denied. Click refresh to retry. \(hint)")
 
+    private let defaults: UserDefaults
     private var cached: Data?
     private var isDenied = false
     private var pending: Task<Data, Error>?
 
+    init(suite: String? = nil) {
+        defaults = UserDefaults(suiteName: suite) ?? .standard
+    }
+
     func key() async throws -> Data {
         if let cached { return cached }
         if isDenied { throw Self.denied }
+        guard defaults.bool(forKey: Self.consentKey) else { throw Self.needsConsent }
         if let pending { return try await pending.value }
         let task = Task { try await Self.read() }
         pending = task
@@ -138,6 +147,7 @@ actor CursorKeychain {
 
     func resetDenial() {
         isDenied = false
+        defaults.set(true, forKey: Self.consentKey)
     }
 
     func forgetKey() {

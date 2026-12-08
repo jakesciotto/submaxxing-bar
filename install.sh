@@ -18,6 +18,13 @@ trap 'rm -rf "$tmp"' EXIT
 
 echo "downloading the latest release..."
 if curl -fsSL -o "$tmp/app.zip" "https://github.com/$REPO/releases/latest/download/$EXECUTABLE.zip" 2>/dev/null; then
+  if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
+    echo "verifying the build attestation..."
+    gh attestation verify "$tmp/app.zip" --repo "$REPO" --signer-workflow "$REPO/.github/workflows/release.yml" >/dev/null 2>&1 \
+      || fail "the download does not match a github actions build of $REPO. nothing was installed."
+  else
+    echo "note: install and log in to the github cli (gh) to verify the download."
+  fi
   ditto -x -k "$tmp/app.zip" "$tmp/out"
 else
   echo "no release found, building from source (about a minute)..."

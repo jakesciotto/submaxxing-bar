@@ -163,3 +163,28 @@ let cursorEncryptedToken = "cursor-safe-storage:v1:djEwghcbhtGUZrQfNzxvURNwsGxX0
         }
     }
 }
+
+@Test func cursorKeychainWaitsForAManualRefreshBeforeTheFirstRead() async throws {
+    let suite = "submaxxing-test-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let keychain = CursorKeychain(suite: suite)
+    await #expect(throws: CursorKeychain.needsConsent) { try await keychain.key() }
+    await keychain.resetDenial()
+    #expect(defaults.bool(forKey: CursorKeychain.consentKey))
+}
+
+@Test func diagnosticsRedactAccountDetailsButKeepTheFormat() throws {
+    let raw = #"{"email":"me@example.com","user_id":"user_01ABC","plan_type":"pro","rate_limit":{"primary_window":{"used_percent":41,"reset_at":"2026-12-08T22:00:00Z","window":"5h"}},"groups":[{"displayName":"Gemini Models","note":"x"}]}"#
+    let text = Redaction.redact(Data(raw.utf8))
+    let object = try #require(try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
+    #expect(!text.contains("example.com"))
+    #expect(!text.contains("user_01ABC"))
+    #expect(object["plan_type"] as? String == "pro")
+    let window = (object["rate_limit"] as? [String: Any])?["primary_window"] as? [String: Any]
+    #expect(window?["used_percent"] as? Int == 41)
+    #expect(window?["reset_at"] as? String == "2026-12-08T22:00:00Z")
+    #expect(window?["window"] as? String == "5h")
+    #expect((object["groups"] as? [[String: Any]])?.first?["displayName"] as? String == "Gemini Models")
+    #expect(Redaction.redact(Data("<html>me@example.com</html>".utf8)) == "<27 bytes, not JSON, redacted>")
+}
