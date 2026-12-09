@@ -104,6 +104,7 @@ public enum ModelBreakdown {
 
     public static func displayName(_ model: String) -> String {
         var name = model.replacingOccurrences(of: #"\[.*\]$"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"\s*\([^()]*\)$"#, with: "", options: .regularExpression)
         guard name.hasPrefix("claude-") else { return name }
         name = String(name.dropFirst(7)).replacingOccurrences(of: #"-\d{8}$"#, with: "", options: .regularExpression)
         let parts = name.split(separator: "-").map(String.init)
@@ -151,8 +152,13 @@ public actor BreakdownIndex {
                 records += entry.records
                 continue
             }
-            guard let data = try? Data(contentsOf: url, options: .alwaysMapped) else { continue }
-            let parsed = provider == .claude ? ModelBreakdown.parseClaude(data) : ModelBreakdown.parseCodex(data)
+            let parsed: [ModelBreakdown.Record]
+            if provider == .antigravity {
+                parsed = AntigravityLogs.records(in: url)
+            } else {
+                guard let data = try? Data(contentsOf: url, options: .alwaysMapped) else { continue }
+                parsed = provider == .claude ? ModelBreakdown.parseClaude(data) : ModelBreakdown.parseCodex(data)
+            }
             cache[url.path] = Entry(modified: modified, size: size, records: parsed)
             records += parsed
         }
@@ -162,22 +168,36 @@ public actor BreakdownIndex {
 
     private func recentFiles(since cutoff: Date) -> [(URL, Date, Int)] {
         let home = FileManager.default.homeDirectoryForCurrentUser
-        let root: URL = switch provider {
-        case .claude: home.appending(path: ".claude/projects")
-        case .codex: ProcessInfo.processInfo.environment["CODEX_HOME"].map { URL(fileURLWithPath: $0) }?.appending(path: "sessions")
-            ?? home.appending(path: ".codex/sessions")
-        case .cursor, .antigravity, .openrouter: home
+        let root: URL
+        let fileExtension: String
+        switch provider {
+        case .claude:
+            (root, fileExtension) = (home.appending(path: ".claude/projects"), "jsonl")
+        case .codex:
+            root = ProcessInfo.processInfo.environment["CODEX_HOME"].map { URL(fileURLWithPath: $0) }?.appending(path: "sessions")
+                ?? home.appending(path: ".codex/sessions")
+            fileExtension = "jsonl"
+        case .antigravity:
+            (root, fileExtension) = (AntigravityLogs.directory, "db")
+        case .cursor, .openrouter:
+            return []
         }
-        guard provider == .claude || provider == .codex else { return [] }
         let keys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey, .isRegularFileKey]
         guard let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: keys) else { return [] }
         var files: [(URL, Date, Int)] = []
-        for case let url as URL in enumerator where url.pathExtension == "jsonl" {
+        for case let url as URL in enumerator where url.pathExtension == fileExtension {
             guard let values = try? url.resourceValues(forKeys: Set(keys)),
                   values.isRegularFile == true,
-                  let modified = values.contentModificationDate, modified >= cutoff
+                  var modified = values.contentModificationDate
             else { continue }
-            files.append((url, modified, values.fileSize ?? 0))
+            var size = values.fileSize ?? 0
+            // agy writes new calls to the WAL first, so its time and size count as changes to the database.
+            if let wal = try? URL(fileURLWithPath: url.path + "-wal").resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey]) {
+                modified = max(modified, wal.contentModificationDate ?? modified)
+                size += wal.fileSize ?? 0
+            }
+            guard modified >= cutoff else { continue }
+            files.append((url, modified, size))
         }
         return files
     }
