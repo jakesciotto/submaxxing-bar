@@ -34,10 +34,14 @@ extension ProviderID {
         }
     }
 
-    var hasLocalLogs: Bool { self == .claude || self == .codex }
+    var hasLocalLogs: Bool { self == .claude || self == .codex || self == .antigravity }
 
     var breakdownNote: String {
-        self == .claude ? "Claude Code on this Mac, share of tokens" : "Codex on this Mac, share of tokens"
+        switch self {
+        case .codex: "Codex on this Mac, share of tokens"
+        case .antigravity: "agy CLI on this Mac, share of tokens"
+        default: "Claude Code on this Mac, share of tokens"
+        }
     }
 
     var shortName: String {

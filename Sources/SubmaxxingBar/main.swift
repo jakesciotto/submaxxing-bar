@@ -5,7 +5,7 @@ let arguments = CommandLine.arguments
 
 if arguments.contains("--breakdown") {
     Task {
-        for id in [ProviderID.claude, .codex] {
+        for id in [ProviderID.claude, .codex, .antigravity] {
             let index = BreakdownIndex(provider: id)
             let start = Date()
             let first = await index.compute()

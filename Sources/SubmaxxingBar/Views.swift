@@ -60,9 +60,13 @@ enum MenuBarImage {
     }
 
     static let iconSize: CGFloat = 13
-
     static let height: CGFloat = 16
     static let meterSize = NSSize(width: 8, height: 14)
+    /// These values set the space at each end of the image, between subs, after a label or icon, and before a percent.
+    static let edge: CGFloat = 3
+    static let gap: CGFloat = 6
+    static let labelGap: CGFloat = 3
+    static let valueGap: CGFloat = 2
 
     static func make(_ segments: [Segment], showPercent: Bool, percentSign: Bool) -> NSImage {
         let width = layout(segments, showPercent: showPercent, percentSign: percentSign, draw: false)
@@ -84,23 +88,23 @@ enum MenuBarImage {
             .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .regular),
             .foregroundColor: NSColor.labelColor,
         ]
-        var x: CGFloat = 0
+        var x = edge
         for (index, segment) in segments.enumerated() {
-            if index > 0 { x += 9 }
+            if index > 0 { x += gap }
             if let icon = segment.icon {
                 if draw { SubIcon.draw(icon, in: NSRect(x: x, y: ((height - iconSize) / 2).rounded(), width: iconSize, height: iconSize)) }
-                x += iconSize + 4
+                x += iconSize + labelGap
             } else if let label = segment.label {
-                x += text(label, attributes: labelAttributes, at: x, draw: draw) + 4
+                x += text(label, attributes: labelAttributes, at: x, draw: draw) + labelGap
             }
             if draw { meter(in: NSRect(x: x, y: (height - meterSize.height) / 2, width: meterSize.width, height: meterSize.height), percent: segment.percent) }
             x += meterSize.width
             if showPercent {
                 let value = "\(Int(segment.percent.rounded()))" + (percentSign ? "%" : "")
-                x += 3 + text(value, attributes: valueAttributes, at: x + 3, draw: draw)
+                x += valueGap + text(value, attributes: valueAttributes, at: x + valueGap, draw: draw)
             }
         }
-        return x
+        return x + edge
     }
 
     private static func text(_ string: String, attributes: [NSAttributedString.Key: Any], at x: CGFloat, draw: Bool) -> CGFloat {

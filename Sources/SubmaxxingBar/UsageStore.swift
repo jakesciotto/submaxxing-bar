@@ -23,6 +23,7 @@ final class UsageStore {
     @ObservationIgnored private let indexes: [ProviderID: BreakdownIndex] = [
         .claude: BreakdownIndex(provider: .claude),
         .codex: BreakdownIndex(provider: .codex),
+        .antigravity: BreakdownIndex(provider: .antigravity),
     ]
     @ObservationIgnored private var backoff: [ProviderID: (until: Date, attempts: Int)] = [:]
     @ObservationIgnored private var lastAttempt: [ProviderID: Date] = [:]
@@ -159,6 +160,10 @@ final class UsageStore {
             ModelShare(model: "Haiku 5.5", session: 0.07, weekly: 0.08),
         ], computedAt: now)
         store.breakdowns[.codex] = Breakdown(rows: [ModelShare(model: "gpt-5.6-sol", session: 1, weekly: 1)], computedAt: now)
+        store.breakdowns[.antigravity] = Breakdown(rows: [
+            ModelShare(model: "Gemini 4 Hydrogen", session: 0.91, weekly: 0.76),
+            ModelShare(model: "Gemini 4 Argon", session: 0.09, weekly: 0.24),
+        ], computedAt: now)
         settings.expandedBreakdowns = [.claude]
         if codexExpired {
             store.entries[.codex] = Entry(error: .needsSignIn("Sign-in expired. Open Codex in ChatGPT."))
