@@ -1,6 +1,6 @@
 # submaxxing bar
 
-menu bar meters for your claude, codex, cursor and antigravity limits.
+menu bar meters for your claude, codex, cursor, antigravity and openrouter limits.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/jakesciotto/submaxxing-bar/main/install.sh | bash
@@ -13,6 +13,10 @@ cursor encrypts its sign-in token. the app waits for you to click refresh, then 
 - allow: one prompt each time the app launches. pick this one.
 - always allow: no more prompts, but any process you run can then read cursor's key, and every secret cursor stores, through `security`.
 - deny: no more prompts until you click refresh.
+
+## openrouter
+
+paste an api key into settings. the bar shows the key's spend limit, any org guardrail or workspace budgets on it, and the daily cap on `:free` models once you use them, each with its reset (00:00 utc: daily, monday, or the 1st). a management key also shows your account credits. the key is saved to `~/Library/Application Support/Submaxxing Bar/openrouter-key`, readable only by you. `OPENROUTER_API_KEY` overrides it.
 
 ## verify
 

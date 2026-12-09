@@ -1,0 +1,217 @@
+import Foundation
+
+public struct OpenRouterProvider: UsageProvider {
+    public let id = ProviderID.openrouter
+    public init() {}
+
+    public func fetch() async throws -> FetchResult {
+        guard let key = OpenRouterKey.load() else { throw FetchError.notConfigured }
+        let headers = ["Authorization": "Bearer \(key)"]
+        let keyData = try await HTTP.get(
+            URL(string: "https://openrouter.ai/api/v1/key")!,
+            headers: headers,
+            rejected: { .needsSignIn("Key rejected (\($0)). Check it in Settings.") }
+        )
+        // GET /credits answers 403 unless the key is a management key, so only ask with one.
+        let keyInfo = (try? JSONValue.object(keyData))?["data"] as? [String: Any]
+        let isManagement = keyInfo.map { ($0["is_management_key"] ?? $0["is_provisioning_key"]) as? Bool ?? true } ?? false
+        var creditsData: Data?
+        if isManagement {
+            creditsData = try? await HTTP.get(
+                URL(string: "https://openrouter.ai/api/v1/credits")!,
+                headers: headers,
+                rejected: { .http($0) }
+            )
+        }
+        var combined: [String: Any] = ["key": (try? JSONSerialization.jsonObject(with: keyData)) ?? NSNull()]
+        combined["credits"] = creditsData.flatMap { try? JSONSerialization.jsonObject(with: $0) } ?? NSNull()
+        let raw = (try? JSONSerialization.data(withJSONObject: combined)) ?? keyData
+        return try FetchResult.parse(raw) { try OpenRouterParser.parse($0, now: Date()) }
+    }
+}
+
+/// The API key lives in a file only the user can read, like ~/.codex/auth.json.
+/// OPENROUTER_API_KEY overrides it, which helps `--dump` from a shell.
+public enum OpenRouterKey {
+    public static var file: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appending(path: "Library/Application Support/Submaxxing Bar/openrouter-key")
+    }
+
+    public static func load() -> String? {
+        if let env = ProcessInfo.processInfo.environment["OPENROUTER_API_KEY"], !env.isEmpty { return env }
+        guard let data = try? Data(contentsOf: file) else { return nil }
+        let key = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        return key.isEmpty ? nil : key
+    }
+
+    public static var isSaved: Bool { FileManager.default.fileExists(atPath: file.path) }
+
+    public static func save(_ key: String) throws {
+        let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return remove() }
+        let manager = FileManager.default
+        try manager.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if !manager.fileExists(atPath: file.path) {
+            manager.createFile(atPath: file.path, contents: nil, attributes: [.posixPermissions: 0o600])
+        }
+        try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        try Data(trimmed.utf8).write(to: file)
+    }
+
+    public static func remove() {
+        try? FileManager.default.removeItem(at: file)
+    }
+
+    /// "sk-or-v1-…a1b2", enough to tell keys apart without showing one.
+    public static func hint(_ key: String) -> String {
+        key.count > 12 ? "\(key.prefix(9))…\(key.suffix(4))" : "…"
+    }
+}
+
+public enum OpenRouterParser {
+    public static func parse(_ data: Data, now: Date) throws -> UsageSnapshot {
+        let root = try JSONValue.object(data)
+        guard let key = (root["key"] as? [String: Any])?["data"] as? [String: Any] else {
+            throw FetchError.badResponse("Unexpected response.")
+        }
+        var meters = budgets(key, now: now)
+        if !meters.contains(where: { $0.group == keyGroup }), let meter = keyLimit(key, now: now) {
+            meters.append(meter)
+        }
+        if let meter = freeRequests(key["free_model_daily_requests"], now: now) { meters.append(meter) }
+        if let meter = credits((root["credits"] as? [String: Any])?["data"]) { meters.append(meter) }
+        let plan = key["is_free_tier"] as? Bool == true ? "Free" : nil
+        return UsageSnapshot(provider: .openrouter, plan: plan, meters: unique(meters), fetchedAt: now)
+    }
+
+    static let keyGroup = "Key"
+
+    /// Every budget enforced on the key: org guardrails, workspace caps, and the key's own limit.
+    static func budgets(_ key: [String: Any], now: Date) -> [Meter] {
+        (key["budgets"] as? [[String: Any]] ?? []).compactMap { budget in
+            guard let limit = JSONValue.number(budget["limit_usd"]), limit > 0 else { return nil }
+            let interval = budget["reset_interval"] as? String
+            let spend = JSONValue.number(budget["spend_usd"])
+                ?? JSONValue.number(budget["remaining_usd"]).map { limit - $0 } ?? 0
+            let scope = budget["scope"] as? String ?? ""
+            return Meter(
+                label: scope == "key_limit" ? keyLabel(interval) : "\(scopeName(scope)) \(intervalName(interval))",
+                usedPercent: max(0, spend / limit * 100),
+                resetsAt: JSONValue.date(budget["resets_at"]) ?? nextReset(interval, after: now),
+                detail: "\(money(max(0, spend))) / \(money(limit))",
+                group: scope == "key_limit" ? keyGroup : nil
+            )
+        }
+    }
+
+    /// The key's own cap, for responses that predate `budgets`.
+    static func keyLimit(_ key: [String: Any], now: Date) -> Meter? {
+        guard let limit = JSONValue.number(key["limit"]), limit > 0 else { return nil }
+        let reset = key["limit_reset"] as? String
+        let used: Double
+        if let remaining = JSONValue.number(key["limit_remaining"]) {
+            used = limit - remaining
+        } else {
+            let field = switch reset ?? "" {
+            case "daily": "usage_daily"
+            case "weekly": "usage_weekly"
+            case "monthly": "usage_monthly"
+            default: "usage"
+            }
+            used = JSONValue.number(key[field]) ?? JSONValue.number(key["usage"]) ?? 0
+        }
+        return Meter(
+            label: keyLabel(reset),
+            usedPercent: max(0, used / limit * 100),
+            resetsAt: nextReset(reset, after: now),
+            detail: "\(money(max(0, used))) / \(money(limit))",
+            group: keyGroup
+        )
+    }
+
+    /// The daily cap on `:free` models. Shown once some are used, since paid traffic never touches it.
+    static func freeRequests(_ value: Any?, now: Date) -> Meter? {
+        guard let counter = value as? [String: Any],
+              let used = JSONValue.number(counter["used"]), used > 0,
+              let limit = JSONValue.number(counter["limit"]), limit > 0
+        else { return nil }
+        return Meter(
+            label: "Free requests",
+            usedPercent: used / limit * 100,
+            resetsAt: nextReset("daily", after: now),
+            detail: "\(JSONValue.count(used)) / \(JSONValue.count(limit))"
+        )
+    }
+
+    static func credits(_ value: Any?) -> Meter? {
+        guard let credits = value as? [String: Any],
+              let total = JSONValue.number(credits["total_credits"]), total > 0
+        else { return nil }
+        let used = JSONValue.number(credits["total_usage"]) ?? 0
+        return Meter(
+            label: "Credits",
+            usedPercent: max(0, used / total * 100),
+            detail: "\(money(max(0, total - used))) left"
+        )
+    }
+
+    static func keyLabel(_ interval: String?) -> String {
+        switch interval ?? "" {
+        case "daily": "Daily limit"
+        case "weekly": "Weekly limit"
+        case "monthly": "Monthly limit"
+        default: "Key limit"
+        }
+    }
+
+    static func scopeName(_ scope: String) -> String {
+        switch scope {
+        case "workspace_default_member": "Workspace member"
+        case "workspace_default_key": "Workspace key"
+        case "member": "Member"
+        case "api_key": "Key guardrail"
+        case "workspace": "Workspace"
+        default: "Budget"
+        }
+    }
+
+    static func intervalName(_ interval: String?) -> String {
+        switch interval ?? "" {
+        case "daily": "daily"
+        case "weekly": "weekly"
+        case "monthly": "monthly"
+        default: "lifetime"
+        }
+    }
+
+    /// Meter labels double as IDs, so a repeat gets a number.
+    static func unique(_ meters: [Meter]) -> [Meter] {
+        var seen: [String: Int] = [:]
+        return meters.map { meter in
+            let count = (seen[meter.label] ?? 0) + 1
+            seen[meter.label] = count
+            guard count > 1 else { return meter }
+            return Meter(label: "\(meter.label) \(count)", usedPercent: meter.usedPercent, resetsAt: meter.resetsAt,
+                         detail: meter.detail, kind: meter.kind, group: meter.group)
+        }
+    }
+
+    /// Windows are UTC: daily at 00:00, weekly on Monday 00:00, monthly on the 1st at 00:00.
+    static func nextReset(_ reset: String?, after now: Date) -> Date? {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let components: DateComponents
+        switch reset ?? "" {
+        case "daily": components = DateComponents(hour: 0, minute: 0, second: 0)
+        case "weekly": components = DateComponents(hour: 0, minute: 0, second: 0, weekday: 2)
+        case "monthly": components = DateComponents(day: 1, hour: 0, minute: 0, second: 0)
+        default: return nil
+        }
+        return calendar.nextDate(after: now, matching: components, matchingPolicy: .nextTime)
+    }
+
+    static func money(_ amount: Double) -> String {
+        JSONValue.money(amount, fractionDigits: amount < 1000 ? 2 : 0)
+    }
+}

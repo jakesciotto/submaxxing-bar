@@ -37,12 +37,13 @@ enum JSONValue {
         return formatter.date(from: normalized)
     }
 
-    static func money(_ amount: Double, currency: String = "USD") -> String {
+    static func money(_ amount: Double, currency: String = "USD", fractionDigits: Int = 0) -> String {
         let formatter = NumberFormatter()
         formatter.numberStyle = .currency
         formatter.locale = Locale(identifier: "en_US")
         formatter.currencyCode = currency
-        formatter.maximumFractionDigits = 0
+        formatter.minimumFractionDigits = fractionDigits
+        formatter.maximumFractionDigits = fractionDigits
         return formatter.string(from: NSNumber(value: amount)) ?? String(format: "%.2f %@", amount, currency)
     }
 

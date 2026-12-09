@@ -3,7 +3,7 @@ import Foundation
 public enum Redaction {
     static let keptKeys: Set<String> = [
         "window", "bucketid", "displayname", "display_name", "kind", "type", "currency",
-        "plan_type", "membershiptype", "subscriptiontype", "ratelimittier",
+        "plan_type", "membershiptype", "subscriptiontype", "ratelimittier", "limit_reset", "reset_interval", "scope",
     ]
 
     public static func redact(_ data: Data) -> String {

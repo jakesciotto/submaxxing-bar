@@ -188,3 +188,72 @@ let cursorEncryptedToken = "cursor-safe-storage:v1:djEwghcbhtGUZrQfNzxvURNwsGxX0
     #expect((object["groups"] as? [[String: Any]])?.first?["displayName"] as? String == "Gemini Models")
     #expect(Redaction.redact(Data("<html>me@example.com</html>".utf8)) == "<27 bytes, not JSON, redacted>")
 }
+
+@Test func openRouterReadsTheKeyLimitWithItsResetAndAccountCredits() throws {
+    let json = """
+    {"key":{"data":{"label":"sk-or-v1-abc...xyz","limit":50,"limit_remaining":34.5,"limit_reset":"monthly",
+                    "usage":120.25,"usage_monthly":15.5,"is_free_tier":false}},
+     "credits":{"data":{"total_credits":100,"total_usage":57.9}}}
+    """
+    let now = JSONValue.iso8601("2026-12-09T15:30:00Z")!
+    let snapshot = try OpenRouterParser.parse(Data(json.utf8), now: now)
+    #expect(snapshot.plan == nil)
+    #expect(snapshot.meters.map(\.label) == ["Monthly limit", "Credits"])
+    #expect(abs(snapshot.meters[0].usedPercent - 31) < 0.001)
+    #expect(snapshot.meters[0].detail == "$15.50 / $50.00")
+    #expect(snapshot.meters[0].resetsAt == JSONValue.iso8601("2027-01-01T00:00:00Z"))
+    #expect(abs(snapshot.meters[1].usedPercent - 57.9) < 0.001)
+    #expect(snapshot.meters[1].detail == "$42.10 left")
+    #expect(abs(snapshot.peakPercent! - 57.9) < 0.001)
+}
+
+@Test func openRouterSkipsAnUnlimitedKeyAndMissingCredits() throws {
+    let json = """
+    {"key":{"data":{"limit":null,"limit_remaining":null,"limit_reset":null,"usage":3.2,"is_free_tier":true}},
+     "credits":null}
+    """
+    let snapshot = try OpenRouterParser.parse(Data(json.utf8), now: Date())
+    #expect(snapshot.plan == "Free")
+    #expect(snapshot.meters.isEmpty)
+}
+
+@Test func openRouterFallsBackToWindowUsageAndResetsWeeklyOnMonday() throws {
+    let json = """
+    {"key":{"data":{"limit":10,"limit_reset":"weekly","usage":40,"usage_weekly":2.5}},"credits":null}
+    """
+    let now = JSONValue.iso8601("2026-12-09T15:30:00Z")!
+    let snapshot = try OpenRouterParser.parse(Data(json.utf8), now: now)
+    #expect(snapshot.meters.map(\.label) == ["Weekly limit"])
+    #expect(snapshot.meters[0].usedPercent == 25)
+    #expect(snapshot.meters[0].resetsAt == JSONValue.iso8601("2026-12-14T00:00:00Z"))
+}
+
+@Test func openRouterRejectsAResponseWithoutKeyData() {
+    #expect(throws: FetchError.self) {
+        try OpenRouterParser.parse(Data(#"{"key":{"error":{"code":401}},"credits":null}"#.utf8), now: Date())
+    }
+}
+
+@Test func openRouterShowsEveryBudgetWithItsOwnResetAndTheFreeModelCounter() throws {
+    let json = """
+    {"key":{"data":{"limit":500,"limit_remaining":406.5,"limit_reset":"weekly","is_free_tier":false,
+      "budgets":[
+        {"scope":"member","limit_usd":50,"spend_usd":40,"remaining_usd":10,"reset_interval":"weekly",
+         "resets_at":"2026-12-14T00:00:00.000Z"},
+        {"scope":"workspace","limit_usd":1000,"spend_usd":250,"remaining_usd":750,"reset_interval":null,"resets_at":null},
+        {"scope":"key_limit","limit_usd":500,"spend_usd":93.5,"remaining_usd":406.5,"reset_interval":"weekly",
+         "resets_at":"2026-12-14T00:00:00.000Z"}],
+      "free_model_daily_requests":{"used":12,"limit":1000,"remaining":988}}},
+     "credits":null}
+    """
+    let now = JSONValue.iso8601("2026-12-09T15:30:00Z")!
+    let snapshot = try OpenRouterParser.parse(Data(json.utf8), now: now)
+    #expect(snapshot.meters.map(\.label) == ["Member weekly", "Workspace lifetime", "Weekly limit", "Free requests"])
+    #expect(snapshot.meters[0].usedPercent == 80)
+    #expect(snapshot.meters[0].detail == "$40.00 / $50.00")
+    #expect(snapshot.meters[1].resetsAt == nil)
+    #expect(snapshot.meters[1].detail == "$250.00 / $1,000")
+    #expect(snapshot.meters[2].resetsAt == JSONValue.iso8601("2026-12-14T00:00:00Z"))
+    #expect(snapshot.meters[3].resetsAt == JSONValue.iso8601("2026-12-10T00:00:00Z"))
+    #expect(snapshot.peakPercent == 80)
+}
