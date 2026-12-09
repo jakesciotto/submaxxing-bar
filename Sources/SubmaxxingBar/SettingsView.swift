@@ -44,6 +44,7 @@ struct SettingsView: View {
                         ProviderRow(id: id, store: store, settings: settings, now: fixedNow ?? context.date)
                     }
                 }
+                OpenRouterSection(store: store)
                 Section("Menu bar") {
                     Picker("Style", selection: $settings.menuBarStyle) {
                         ForEach(MenuBarStyle.allCases) { Text($0.title).tag($0) }
@@ -180,6 +181,66 @@ struct ProviderRow: View {
             return (.red, error.message)
         case (nil, nil):
             return (.gray, "Checking…")
+        }
+    }
+}
+
+struct OpenRouterSection: View {
+    let store: UsageStore
+    @State private var draft = ""
+    @State private var saved = OpenRouterKey.load().map(OpenRouterKey.hint)
+    @State private var error: String?
+
+    var body: some View {
+        Section {
+            if let saved {
+                LabeledContent {
+                    Button("Remove") {
+                        OpenRouterKey.remove()
+                        self.saved = OpenRouterKey.load().map(OpenRouterKey.hint)
+                        Task { await store.refresh(force: true, manual: true) }
+                    }
+                    .disabled(!OpenRouterKey.isSaved)
+                } label: {
+                    Text("API key")
+                    Text(OpenRouterKey.isSaved ? saved : "\(saved) from OPENROUTER_API_KEY")
+                }
+            } else {
+                LabeledContent {
+                    HStack(spacing: 6) {
+                        SecureField("sk-or-v1-…", text: $draft)
+                            .labelsHidden()
+                            .frame(width: 200)
+                            .onSubmit(save)
+                        Button("Save", action: save)
+                            .disabled(draft.trimmingCharacters(in: .whitespaces).isEmpty)
+                    }
+                } label: {
+                    Text("API key")
+                    Text("Shows the key's spend limit")
+                }
+            }
+            if let error {
+                Text(error).face(11).foregroundStyle(.red)
+            }
+        } header: {
+            Text("OpenRouter")
+        } footer: {
+            Text("A management key also shows account credits. Stored readable only by you.")
+                .face(10).foregroundStyle(.tertiary)
+        }
+    }
+
+    private func save() {
+        do {
+            try OpenRouterKey.save(draft)
+            draft = ""
+            error = nil
+            saved = OpenRouterKey.load().map(OpenRouterKey.hint)
+            store.settings.enabled.insert(.openrouter)
+            Task { await store.refresh(force: true, manual: true) }
+        } catch {
+            self.error = error.localizedDescription
         }
     }
 }

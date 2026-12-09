@@ -83,6 +83,9 @@ final class UsageStore {
                 let next = max(until ?? .distantPast, Date().addingTimeInterval(wait))
                 backoff[id] = (next, attempts)
                 entry.error = .rateLimited(until: next)
+            case .failure(.notConfigured):
+                entry.snapshot = nil
+                entry.error = .notConfigured
             case .failure(let error):
                 entry.error = error
             }

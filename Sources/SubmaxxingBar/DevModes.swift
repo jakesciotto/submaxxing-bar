@@ -25,6 +25,10 @@ enum Demo {
                 Meter(label: "Claude/GPT 5h", usedPercent: 0, resetsAt: now.addingTimeInterval(300 * 60), group: "Session"),
                 Meter(label: "Claude/GPT weekly", usedPercent: 3, resetsAt: now.addingTimeInterval(6 * 86_400)),
             ], fetchedAt: now),
+            UsageSnapshot(provider: .openrouter, plan: nil, meters: [
+                Meter(label: "Monthly limit", usedPercent: 31, resetsAt: now.addingTimeInterval(14 * 86_400), detail: "$15.50 / $50.00"),
+                Meter(label: "Credits", usedPercent: 58, detail: "$42.10 left"),
+            ], fetchedAt: now),
         ]
     }
 

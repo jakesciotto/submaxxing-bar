@@ -166,7 +166,7 @@ public actor BreakdownIndex {
         case .claude: home.appending(path: ".claude/projects")
         case .codex: ProcessInfo.processInfo.environment["CODEX_HOME"].map { URL(fileURLWithPath: $0) }?.appending(path: "sessions")
             ?? home.appending(path: ".codex/sessions")
-        case .cursor, .antigravity: home
+        case .cursor, .antigravity, .openrouter: home
         }
         guard provider == .claude || provider == .codex else { return [] }
         let keys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey, .isRegularFileKey]

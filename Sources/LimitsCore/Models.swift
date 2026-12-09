@@ -1,7 +1,7 @@
 import Foundation
 
 public enum ProviderID: String, CaseIterable, Sendable, Codable, Identifiable {
-    case claude, codex, cursor, antigravity
+    case claude, codex, cursor, antigravity, openrouter
 
     public var id: String { rawValue }
 
@@ -11,6 +11,7 @@ public enum ProviderID: String, CaseIterable, Sendable, Codable, Identifiable {
         case .codex: "Codex"
         case .cursor: "Cursor"
         case .antigravity: "Antigravity"
+        case .openrouter: "OpenRouter"
         }
     }
 }
@@ -130,5 +131,5 @@ extension UsageProvider {
 }
 
 public enum Providers {
-    public static let all: [any UsageProvider] = [ClaudeProvider(), CodexProvider(), CursorProvider(), AntigravityProvider()]
+    public static let all: [any UsageProvider] = [ClaudeProvider(), CodexProvider(), CursorProvider(), AntigravityProvider(), OpenRouterProvider()]
 }

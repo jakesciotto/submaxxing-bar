@@ -24,6 +24,7 @@ extension ProviderID {
         case .codex: "~/.codex/auth.json"
         case .cursor: "Cursor app"
         case .antigravity: "agy CLI"
+        case .openrouter: "API key in Settings"
         }
     }
 
@@ -39,6 +40,7 @@ extension ProviderID {
         case .codex: "CX"
         case .cursor: "CU"
         case .antigravity: "AG"
+        case .openrouter: "OR"
         }
     }
 }
@@ -111,9 +113,14 @@ final class AppSettings {
         menuBarChoices[id] ?? Self.highest
     }
 
+    /// Subs added in a later release start shown, without undoing ones the user hid.
     private static func providers(_ defaults: UserDefaults, forKey key: String) -> Set<ProviderID> {
-        let stored = defaults.stringArray(forKey: key) ?? ProviderID.allCases.map(\.rawValue)
-        return Set(stored.compactMap(ProviderID.init(rawValue:)))
+        let all = ProviderID.allCases.map(\.rawValue)
+        let stored = defaults.stringArray(forKey: key) ?? all
+        let known = defaults.stringArray(forKey: "knownProviders") ?? ["claude", "codex", "cursor", "antigravity"]
+        let added = all.filter { !known.contains($0) }
+        defaults.set(all, forKey: "knownProviders")
+        return Set((stored + added).compactMap(ProviderID.init(rawValue:)))
     }
 
     private func save(_ providers: Set<ProviderID>, forKey key: String) {
