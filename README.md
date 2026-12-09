@@ -21,3 +21,10 @@ github actions builds and attests every release. if the github cli is installed 
 ```sh
 gh attestation verify SubmaxxingBar.zip --repo jakesciotto/submaxxing-bar
 ```
+
+## john pork
+
+sorry i made the macos icon for submaxxing bar this picture and i don't know how to change it (i do but i won't)
+
+<img width="353" height="350" alt="image" src="https://github.com/user-attachments/assets/e2d496f2-87d4-46ed-8d47-ea6cd3459ca6" />
+
