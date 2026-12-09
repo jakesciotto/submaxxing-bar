@@ -139,7 +139,11 @@ final class UsageStore {
             return [MenuBarImage.Segment(label: nil, percent: peak)]
         case .perSub:
             return items.map {
-                MenuBarImage.Segment(label: settings.menuBarLabels == .short ? $0.id.shortName : $0.id.displayName, percent: $0.percent)
+                switch settings.menuBarLabels {
+                case .icons: MenuBarImage.Segment(label: nil, percent: $0.percent, icon: $0.id)
+                case .short: MenuBarImage.Segment(label: $0.id.shortName, percent: $0.percent)
+                case .full: MenuBarImage.Segment(label: $0.id.displayName, percent: $0.percent)
+                }
             }
         }
     }

@@ -11,10 +11,16 @@ enum MenuBarStyle: String, CaseIterable, Identifiable {
 }
 
 enum MenuBarLabels: String, CaseIterable, Identifiable {
-    case short, full
+    case icons, short, full
 
     var id: String { rawValue }
-    var title: String { self == .short ? "Short" : "Full" }
+    var title: String {
+        switch self {
+        case .icons: "Icons"
+        case .short: "Short"
+        case .full: "Full"
+        }
+    }
 }
 
 extension ProviderID {
@@ -100,7 +106,7 @@ final class AppSettings {
             })
         }
         menuBarStyle = MenuBarStyle(rawValue: defaults.string(forKey: "menuBarStyle") ?? "") ?? .compact
-        menuBarLabels = MenuBarLabels(rawValue: defaults.string(forKey: "menuBarLabels") ?? "") ?? .short
+        menuBarLabels = MenuBarLabels(rawValue: defaults.string(forKey: "menuBarLabels") ?? "") ?? .icons
         showPercent = defaults.object(forKey: "showPercent") as? Bool ?? true
         showSpend = defaults.object(forKey: "showSpend") as? Bool ?? true
         expandedBreakdowns = Set((defaults.stringArray(forKey: "expandedBreakdowns") ?? []).compactMap(ProviderID.init(rawValue:)))

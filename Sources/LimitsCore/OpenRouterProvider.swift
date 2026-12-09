@@ -5,7 +5,7 @@ public struct OpenRouterProvider: UsageProvider {
     public init() {}
 
     public func fetch() async throws -> FetchResult {
-        guard let key = OpenRouterKey.load() else { throw FetchError.notConfigured }
+        guard let key = await OpenRouterKey.load() else { throw FetchError.notConfigured }
         let headers = ["Authorization": "Bearer \(key)"]
         let keyData = try await HTTP.get(
             URL(string: "https://openrouter.ai/api/v1/key")!,
@@ -30,42 +30,97 @@ public struct OpenRouterProvider: UsageProvider {
     }
 }
 
-/// The API key lives in a file only the user can read, like ~/.codex/auth.json.
+/// The API key lives in the login Keychain. The app saves and reads it through /usr/bin/security, so the item
+/// trusts that Apple tool and not the app's ad hoc signature, which changes with each update and would prompt.
 /// OPENROUTER_API_KEY overrides it, which helps `--dump` from a shell.
 public enum OpenRouterKey {
-    public static var file: URL {
+    public enum Source: Sendable, Equatable { case keychain, environment }
+
+    public struct Saved: Sendable, Equatable {
+        public let hint: String
+        public let source: Source
+
+        public init(hint: String, source: Source) {
+            self.hint = hint
+            self.source = source
+        }
+    }
+
+    public enum KeyError: LocalizedError {
+        case invalid, keychain
+
+        public var errorDescription: String? {
+            switch self {
+            case .invalid: "That is not an OpenRouter key. Copy it again from openrouter.ai."
+            case .keychain: "The Keychain did not save the key. Unlock your login keychain and try again."
+            }
+        }
+    }
+
+    static let service = "Submaxxing Bar"
+    static let account = "openrouter"
+    static let security = "/usr/bin/security"
+
+    /// Versions up to 0.1.9 kept the key in this file. `load` moves it to the Keychain and deletes the file.
+    static var legacyFile: URL {
         FileManager.default.homeDirectoryForCurrentUser
             .appending(path: "Library/Application Support/Submaxxing Bar/openrouter-key")
     }
 
-    public static func load() -> String? {
+    public static func load() async -> String? {
         if let env = ProcessInfo.processInfo.environment["OPENROUTER_API_KEY"], !env.isEmpty { return env }
-        guard let data = try? Data(contentsOf: file) else { return nil }
-        let key = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        await migrateLegacyFile()
+        return await read()
+    }
+
+    public static func saved() async -> Saved? {
+        if let env = ProcessInfo.processInfo.environment["OPENROUTER_API_KEY"], !env.isEmpty {
+            return Saved(hint: hint(env), source: .environment)
+        }
+        await migrateLegacyFile()
+        return await read().map { Saved(hint: hint($0), source: .keychain) }
+    }
+
+    public static func save(_ key: String) async throws {
+        let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard isValid(trimmed) else { throw KeyError.invalid }
+        let command = "add-generic-password -U -s \"\(service)\" -a \"\(account)\" -l \"Submaxxing Bar OpenRouter key\" -w \"\(trimmed)\"\n"
+        _ = try? await Shell.run(security, ["-i"], input: Data(command.utf8))
+        guard await read() == trimmed else { throw KeyError.keychain }
+    }
+
+    public static func remove() async {
+        _ = try? await Shell.run(security, ["delete-generic-password", "-s", service, "-a", account])
+        try? FileManager.default.removeItem(at: legacyFile)
+    }
+
+    /// "••••a1b2", enough to tell keys apart without showing one.
+    public static func hint(_ key: String) -> String {
+        key.count > 12 ? "••••\(key.suffix(4))" : "••••"
+    }
+
+    /// Keys are "sk-or-v1-" and hex. The check also keeps quotes and spaces out of the `security -i` command line.
+    static func isValid(_ key: String) -> Bool {
+        key.count >= 16 && key.count <= 256 && key.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "-_.".contains($0)) }
+    }
+
+    private static func read() async -> String? {
+        guard let result = try? await Shell.run(security, ["find-generic-password", "-s", service, "-a", account, "-w"]),
+              result.status == 0
+        else { return nil }
+        let key = String(decoding: result.output, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         return key.isEmpty ? nil : key
     }
 
-    public static var isSaved: Bool { FileManager.default.fileExists(atPath: file.path) }
-
-    public static func save(_ key: String) throws {
-        let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return remove() }
-        let manager = FileManager.default
-        try manager.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if !manager.fileExists(atPath: file.path) {
-            manager.createFile(atPath: file.path, contents: nil, attributes: [.posixPermissions: 0o600])
+    private static func migrateLegacyFile() async {
+        guard let data = try? Data(contentsOf: legacyFile) else { return }
+        let key = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        do {
+            if isValid(key) { try await save(key) }
+        } catch {
+            return
         }
-        try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
-        try Data(trimmed.utf8).write(to: file)
-    }
-
-    public static func remove() {
-        try? FileManager.default.removeItem(at: file)
-    }
-
-    /// "sk-or-v1-…a1b2", enough to tell keys apart without showing one.
-    public static func hint(_ key: String) -> String {
-        key.count > 12 ? "\(key.prefix(9))…\(key.suffix(4))" : "…"
+        try? FileManager.default.removeItem(at: legacyFile)
     }
 }
 

@@ -34,7 +34,7 @@ if arguments.contains("--breakdown") {
     exit(0)
 } else if let index = arguments.firstIndex(of: "--render-preview"), index + 1 < arguments.count {
     let typeface = arguments.firstIndex(of: "--font").flatMap { arguments.indices.contains($0 + 1) ? Typeface(rawValue: arguments[$0 + 1]) : nil } ?? .mono
-    Preview.render(to: arguments[index + 1], dark: arguments.contains("--dark"), settingsPage: arguments.contains("--settings"), typeface: typeface)
+    Preview.render(to: arguments[index + 1], dark: arguments.contains("--dark"), settingsPage: arguments.contains("--settings"), update: arguments.contains("--update"), typeface: typeface)
     exit(0)
 } else {
     let app = NSApplication.shared
@@ -43,5 +43,6 @@ if arguments.contains("--breakdown") {
     let store = UsageStore(providers: arguments.contains("--demo") ? Demo.providers : Providers.all, settings: AppSettings())
     let controller = StatusItemController(store: store)
     store.start()
+    Updater.shared.start()
     withExtendedLifetime(controller) { app.run() }
 }

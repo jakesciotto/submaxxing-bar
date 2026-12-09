@@ -56,7 +56,10 @@ enum MenuBarImage {
     struct Segment: Sendable, Equatable {
         let label: String?
         let percent: Double
+        var icon: ProviderID? = nil
     }
+
+    static let iconSize: CGFloat = 13
 
     static let height: CGFloat = 16
     static let meterSize = NSSize(width: 8, height: 14)
@@ -84,7 +87,10 @@ enum MenuBarImage {
         var x: CGFloat = 0
         for (index, segment) in segments.enumerated() {
             if index > 0 { x += 9 }
-            if let label = segment.label {
+            if let icon = segment.icon {
+                if draw { SubIcon.draw(icon, in: NSRect(x: x, y: ((height - iconSize) / 2).rounded(), width: iconSize, height: iconSize)) }
+                x += iconSize + 4
+            } else if let label = segment.label {
                 x += text(label, attributes: labelAttributes, at: x, draw: draw) + 4
             }
             if draw { meter(in: NSRect(x: x, y: (height - meterSize.height) / 2, width: meterSize.width, height: meterSize.height), percent: segment.percent) }
@@ -118,11 +124,13 @@ struct MenuContent: View {
     let store: UsageStore
     var fixedNow: Date?
     var refreshOnAppear = true
+    var updater = Updater.shared
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
             let now = fixedNow ?? context.date
             VStack(alignment: .leading, spacing: 14) {
+                if updater.offer != nil { UpdateBanner(updater: updater) }
                 if store.visible.isEmpty {
                     Text(store.isRefreshing ? "Checking…" : "Nothing to show.")
                         .face(12)
@@ -155,7 +163,8 @@ struct ProviderSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
+            HStack(alignment: .center, spacing: 6) {
+                SubIconView(id: id, size: 13)
                 Text(id.displayName).face(13, .semibold)
                 if let plan = entry.snapshot?.plan { PlanBadge(text: plan) }
                 Spacer()
@@ -336,6 +345,88 @@ struct Footer: View {
         guard let last = store.lastRefresh else { return "" }
         let minutes = Int(now.timeIntervalSince(last) / 60)
         return minutes < 1 ? "Just now" : "\(minutes)m ago"
+    }
+}
+
+struct SubIconView: View {
+    let id: ProviderID
+    var size: CGFloat = 14
+
+    var body: some View {
+        Image(nsImage: SubIcon.image(id))
+            .renderingMode(.template)
+            .resizable()
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
+    }
+}
+
+/// Sits at the top of the popover while a newer release is out, an update runs, or an update failed.
+struct UpdateBanner: View {
+    let updater: Updater
+
+    var body: some View {
+        if let release = updater.offer {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 7) {
+                    icon
+                    Text(title(release)).face(12, .semibold)
+                    Spacer(minLength: 0)
+                }
+                HStack(alignment: .center, spacing: 8) {
+                    detail(release)
+                    Spacer(minLength: 0)
+                    action
+                }
+                .padding(.leading, 23)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(RoundedRectangle(cornerRadius: 8).fill(tint.opacity(0.12)))
+        }
+    }
+
+    private var tint: Color {
+        if case .failed = updater.state { return .orange }
+        return .accentColor
+    }
+
+    private func title(_ release: Release) -> String {
+        switch updater.state {
+        case .working(_, let step): step
+        case .failed: "The update failed"
+        default: "Version \(release.version) is out"
+        }
+    }
+
+    @ViewBuilder private var icon: some View {
+        switch updater.state {
+        case .working: ProgressView().controlSize(.small).frame(width: 16, height: 16)
+        case .failed: Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 14)).foregroundStyle(tint)
+        default: Image(systemName: "arrow.down.circle.fill").font(.system(size: 16)).foregroundStyle(tint)
+        }
+    }
+
+    @ViewBuilder private func detail(_ release: Release) -> some View {
+        switch updater.state {
+        case .working:
+            Text("The app restarts when it is done.").face(11).foregroundStyle(.secondary)
+        case .failed(_, let reason):
+            Text(reason).face(11).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        default:
+            Button("What's new") { NSWorkspace.shared.open(release.page) }
+                .buttonStyle(.plain)
+                .face(11)
+                .foregroundStyle(Color.accentColor)
+        }
+    }
+
+    @ViewBuilder private var action: some View {
+        switch updater.state {
+        case .working: EmptyView()
+        case .failed: Button("Try again") { Task { await updater.install() } }.controlSize(.small)
+        default: Button("Update now") { Task { await updater.install() } }.buttonStyle(.borderedProminent).controlSize(.small)
+        }
     }
 }
 
