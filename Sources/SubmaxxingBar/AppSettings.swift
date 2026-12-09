@@ -116,10 +116,11 @@ final class AppSettings {
     /// Subs added in a later release start shown, without undoing ones the user hid.
     private static func providers(_ defaults: UserDefaults, forKey key: String) -> Set<ProviderID> {
         let all = ProviderID.allCases.map(\.rawValue)
-        let stored = defaults.stringArray(forKey: key) ?? all
         let known = defaults.stringArray(forKey: "knownProviders") ?? ["claude", "codex", "cursor", "antigravity"]
-        let added = all.filter { !known.contains($0) }
         defaults.set(all, forKey: "knownProviders")
+        guard let stored = defaults.stringArray(forKey: key) else { return Set(ProviderID.allCases) }
+        let added = all.filter { !known.contains($0) && !stored.contains($0) }
+        if !added.isEmpty { defaults.set((stored + added).sorted(), forKey: key) }
         return Set((stored + added).compactMap(ProviderID.init(rawValue:)))
     }
 

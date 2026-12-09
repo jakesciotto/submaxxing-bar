@@ -28,6 +28,7 @@ struct SettingsView: View {
     let store: UsageStore
     @Bindable var settings: AppSettings
     var fixedNow: Date?
+    let keyForm = OpenRouterKeyForm()
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
@@ -44,7 +45,7 @@ struct SettingsView: View {
                         ProviderRow(id: id, store: store, settings: settings, now: fixedNow ?? context.date)
                     }
                 }
-                OpenRouterSection(store: store)
+                OpenRouterSection(store: store, form: keyForm)
                 Section("Menu bar") {
                     Picker("Style", selection: $settings.menuBarStyle) {
                         ForEach(MenuBarStyle.allCases) { Text($0.title).tag($0) }
@@ -187,20 +188,14 @@ struct ProviderRow: View {
 
 struct OpenRouterSection: View {
     let store: UsageStore
-    @State private var draft = ""
-    @State private var saved = OpenRouterKey.load().map(OpenRouterKey.hint)
-    @State private var error: String?
+    @Bindable var form: OpenRouterKeyForm
 
     var body: some View {
         Section {
-            if let saved {
+            if let saved = form.saved {
                 LabeledContent {
-                    Button("Remove") {
-                        OpenRouterKey.remove()
-                        self.saved = OpenRouterKey.load().map(OpenRouterKey.hint)
-                        Task { await store.refresh(force: true, manual: true) }
-                    }
-                    .disabled(!OpenRouterKey.isSaved)
+                    Button("Remove") { form.remove(store: store) }
+                        .disabled(!OpenRouterKey.isSaved)
                 } label: {
                     Text("API key")
                     Text(OpenRouterKey.isSaved ? saved : "\(saved) from OPENROUTER_API_KEY")
@@ -208,19 +203,20 @@ struct OpenRouterSection: View {
             } else {
                 LabeledContent {
                     HStack(spacing: 6) {
-                        SecureField("sk-or-v1-…", text: $draft)
+                        SecureField("OpenRouter API key", text: $form.draft, prompt: Text("sk-or-v1-…"))
                             .labelsHidden()
+                            .textFieldStyle(.roundedBorder)
                             .frame(width: 200)
-                            .onSubmit(save)
-                        Button("Save", action: save)
-                            .disabled(draft.trimmingCharacters(in: .whitespaces).isEmpty)
+                            .onSubmit { form.save(store: store) }
+                        Button("Save") { form.save(store: store) }
+                            .disabled(form.draft.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
                 } label: {
                     Text("API key")
                     Text("Shows the key's spend limit")
                 }
             }
-            if let error {
+            if let error = form.error {
                 Text(error).face(11).foregroundStyle(.red)
             }
         } header: {
@@ -230,8 +226,17 @@ struct OpenRouterSection: View {
                 .face(10).foregroundStyle(.tertiary)
         }
     }
+}
 
-    private func save() {
+/// Holds the key field outside the view: SwiftUI's State macro has no plugin in the Command Line Tools.
+@MainActor
+@Observable
+final class OpenRouterKeyForm {
+    var draft = ""
+    private(set) var saved = OpenRouterKey.load().map(OpenRouterKey.hint)
+    private(set) var error: String?
+
+    func save(store: UsageStore) {
         do {
             try OpenRouterKey.save(draft)
             draft = ""
@@ -242,5 +247,11 @@ struct OpenRouterSection: View {
         } catch {
             self.error = error.localizedDescription
         }
+    }
+
+    func remove(store: UsageStore) {
+        OpenRouterKey.remove()
+        saved = OpenRouterKey.load().map(OpenRouterKey.hint)
+        Task { await store.refresh(force: true, manual: true) }
     }
 }
