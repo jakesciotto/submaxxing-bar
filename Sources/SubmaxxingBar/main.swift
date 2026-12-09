@@ -39,6 +39,7 @@ if arguments.contains("--breakdown") {
 } else {
     let app = NSApplication.shared
     app.setActivationPolicy(.accessory)
+    app.mainMenu = SettingsWindow.editMenu()
     let store = UsageStore(providers: arguments.contains("--demo") ? Demo.providers : Providers.all, settings: AppSettings())
     let controller = StatusItemController(store: store)
     store.start()
