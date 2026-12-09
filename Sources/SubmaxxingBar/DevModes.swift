@@ -74,16 +74,24 @@ enum Diagnostics {
 
 @MainActor
 enum Preview {
-    static func render(to path: String, dark: Bool, settingsPage: Bool, typeface: Typeface) {
+    static func render(to path: String, dark: Bool, settingsPage: Bool, update: Bool, typeface: Typeface) {
         let now = Date()
         let settings = AppSettings(defaults: UserDefaults(suiteName: "submaxxing-preview")!)
+        let release = Release(
+            version: AppVersion("0.9.0")!,
+            page: URL(string: "https://github.com/\(Release.repo)/releases")!,
+            download: URL(string: "https://github.com/\(Release.repo)/releases")!,
+            sha256: String(repeating: "0", count: 64)
+        )
         if settingsPage {
             let store = UsageStore.preview(now: now, settings: settings, codexExpired: true)
-            write(SettingsView(store: store, settings: settings, fixedNow: now).environment(\.typeface, typeface), to: path, dark: dark)
+            let updater = Updater(state: update ? .available(release) : .upToDate(now.addingTimeInterval(-120)), canUpdate: true)
+            let keyForm = OpenRouterKeyForm(preview: OpenRouterKey.Saved(hint: "••••7f2c", source: .keychain))
+            write(SettingsView(store: store, settings: settings, fixedNow: now, keyForm: keyForm, updater: updater).environment(\.typeface, typeface), to: path, dark: dark)
         } else {
             let store = UsageStore.preview(now: now, settings: settings)
             write(
-                MenuContent(store: store, fixedNow: now, refreshOnAppear: false)
+                MenuContent(store: store, fixedNow: now, refreshOnAppear: false, updater: Updater(state: update ? .available(release) : .idle, canUpdate: true))
                     .environment(\.typeface, typeface)
                     .background(Color(nsColor: .windowBackgroundColor)),
                 to: path, dark: dark
@@ -111,8 +119,10 @@ enum Preview {
         let values: [(ProviderID, Double)] = [(.claude, 15), (.codex, 100), (.cursor, 12)]
         let short = values.map { MenuBarImage.Segment(label: $0.0.shortName, percent: $0.1) }
         let full = values.map { MenuBarImage.Segment(label: $0.0.displayName, percent: $0.1) }
+        let icons = values.map { MenuBarImage.Segment(label: nil, percent: $0.1, icon: $0.0) }
         let rows: [(String, [MenuBarImage.Segment], Bool, Bool)] = [
             ("Compact", [MenuBarImage.Segment(label: nil, percent: 100)], true, true),
+            ("Per sub, icons", icons, true, false),
             ("Per sub, short", short, true, false),
             ("Per sub, full", full, true, false),
             ("Per sub, no percent", short, false, false),

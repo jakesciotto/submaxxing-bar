@@ -125,8 +125,9 @@ enum HTTP {
     }
 }
 
-enum Shell {
-    static func run(_ path: String, _ arguments: [String], timeout: TimeInterval = 30) async throws -> (status: Int32, output: Data) {
+public enum Shell {
+    /// Runs a tool and returns its exit status and stdout. `input` goes to stdin, which keeps secrets out of the process list.
+    public static func run(_ path: String, _ arguments: [String], input: Data? = nil, timeout: TimeInterval = 30) async throws -> (status: Int32, output: Data) {
         try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global(qos: .utility).async {
                 let process = Process()
@@ -135,11 +136,19 @@ enum Shell {
                 let pipe = Pipe()
                 process.standardOutput = pipe
                 process.standardError = FileHandle.nullDevice
+                let stdin = input.map { _ in Pipe() }
+                process.standardInput = stdin ?? FileHandle.nullDevice
                 do {
                     try process.run()
                 } catch {
                     continuation.resume(throwing: error)
                     return
+                }
+                if let stdin, let input {
+                    let handle = stdin.fileHandleForWriting
+                    _ = fcntl(handle.fileDescriptor, F_SETNOSIGPIPE, 1)
+                    try? handle.write(contentsOf: input)
+                    try? handle.close()
                 }
                 DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
                     if process.isRunning { process.terminate() }
