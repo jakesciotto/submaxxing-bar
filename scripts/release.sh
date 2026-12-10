@@ -12,6 +12,7 @@ if [[ "${1:-}" == "publish" ]]; then
     echo "v$VERSION exists. bump AppInfo.version first." >&2
     exit 1
   fi
+  swift test || { echo "tests failed. fix them before you tag v$VERSION." >&2; exit 1; }
   git tag -a "v$VERSION" -m "v$VERSION"
   git push origin "v$VERSION"
   echo "pushed v$VERSION. github actions builds, attests and drafts the release."
