@@ -6,21 +6,21 @@ enum Demo {
     static func snapshots(now: Date) -> [UsageSnapshot] {
         [
             UsageSnapshot(provider: .claude, plan: "Team", meters: [
-                Meter(label: "Session", usedPercent: 68, resetsAt: now.addingTimeInterval(72 * 60)),
-                Meter(label: "Weekly", usedPercent: 41, resetsAt: now.addingTimeInterval(3 * 86_400 + 5 * 3600)),
-                Meter(label: "Fable weekly", usedPercent: 18, resetsAt: now.addingTimeInterval(3 * 86_400 + 5 * 3600)),
+                Meter(label: "Session", usedPercent: 74, resetsAt: now.addingTimeInterval(134 * 60), window: Windows.session),
+                Meter(label: "Weekly", usedPercent: 41, resetsAt: now.addingTimeInterval(3 * 86_400 + 5 * 3600), window: Windows.week),
+                Meter(label: "Fable weekly", usedPercent: 18, resetsAt: now.addingTimeInterval(3 * 86_400 + 5 * 3600), window: Windows.week),
                 Meter(label: "Extra usage", usedPercent: 62, detail: "$312 / $500", kind: .spend),
             ], fetchedAt: now),
             UsageSnapshot(provider: .codex, plan: "Team", meters: [
-                Meter(label: "Session", usedPercent: 100, resetsAt: now.addingTimeInterval(220 * 60)),
-                Meter(label: "Weekly", usedPercent: 16, resetsAt: now.addingTimeInterval(5 * 86_400)),
+                Meter(label: "Session", usedPercent: 100, resetsAt: now.addingTimeInterval(220 * 60), window: Windows.session),
+                Meter(label: "Weekly", usedPercent: 16, resetsAt: now.addingTimeInterval(5 * 86_400), window: Windows.week),
                 Meter(label: "Credits", usedPercent: 6, resetsAt: now.addingTimeInterval(20 * 86_400), detail: "1,240 / 20,000", kind: .spend),
             ], fetchedAt: now),
             UsageSnapshot(provider: .cursor, plan: "Ultra", meters: [
                 Meter(label: "Included", usedPercent: 12, resetsAt: now.addingTimeInterval(11 * 86_400), detail: "$48 / $400"),
             ], fetchedAt: now),
             UsageSnapshot(provider: .antigravity, plan: nil, meters: [
-                Meter(label: "Gemini 5h", usedPercent: 34, resetsAt: now.addingTimeInterval(150 * 60), group: "Session"),
+                Meter(label: "Gemini 5h", usedPercent: 34, resetsAt: now.addingTimeInterval(150 * 60), group: "Session", window: Windows.session),
                 Meter(label: "Gemini weekly", usedPercent: 12, resetsAt: now.addingTimeInterval(6 * 86_400)),
                 Meter(label: "Claude/GPT 5h", usedPercent: 0, resetsAt: now.addingTimeInterval(300 * 60), group: "Session"),
                 Meter(label: "Claude/GPT weekly", usedPercent: 3, resetsAt: now.addingTimeInterval(6 * 86_400)),

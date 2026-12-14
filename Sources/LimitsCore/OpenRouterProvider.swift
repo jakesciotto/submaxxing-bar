@@ -150,12 +150,14 @@ public enum OpenRouterParser {
             let spend = JSONValue.number(budget["spend_usd"])
                 ?? JSONValue.number(budget["remaining_usd"]).map { limit - $0 } ?? 0
             let scope = budget["scope"] as? String ?? ""
+            let reset = JSONValue.date(budget["resets_at"]) ?? nextReset(interval, after: now)
             return Meter(
                 label: scope == "key_limit" ? keyLabel(interval) : "\(scopeName(scope)) \(intervalName(interval))",
                 usedPercent: max(0, spend / limit * 100),
-                resetsAt: JSONValue.date(budget["resets_at"]) ?? nextReset(interval, after: now),
+                resetsAt: reset,
                 detail: "\(money(max(0, spend))) / \(money(limit))",
-                group: scope == "key_limit" ? keyGroup : nil
+                group: scope == "key_limit" ? keyGroup : nil,
+                window: windowLength(interval, endingAt: reset)
             )
         }
     }
@@ -176,12 +178,14 @@ public enum OpenRouterParser {
             }
             used = JSONValue.number(key[field]) ?? JSONValue.number(key["usage"]) ?? 0
         }
+        let resetsAt = nextReset(reset, after: now)
         return Meter(
             label: keyLabel(reset),
             usedPercent: max(0, used / limit * 100),
-            resetsAt: nextReset(reset, after: now),
+            resetsAt: resetsAt,
             detail: "\(money(max(0, used))) / \(money(limit))",
-            group: keyGroup
+            group: keyGroup,
+            window: windowLength(reset, endingAt: resetsAt)
         )
     }
 
@@ -195,7 +199,8 @@ public enum OpenRouterParser {
             label: "Free requests",
             usedPercent: used / limit * 100,
             resetsAt: nextReset("daily", after: now),
-            detail: "\(JSONValue.count(used)) / \(JSONValue.count(limit))"
+            detail: "\(JSONValue.count(used)) / \(JSONValue.count(limit))",
+            window: Windows.day
         )
     }
 
@@ -248,7 +253,7 @@ public enum OpenRouterParser {
             seen[meter.label] = count
             guard count > 1 else { return meter }
             return Meter(label: "\(meter.label) \(count)", usedPercent: meter.usedPercent, resetsAt: meter.resetsAt,
-                         detail: meter.detail, kind: meter.kind, group: meter.group)
+                         detail: meter.detail, kind: meter.kind, group: meter.group, window: meter.window)
         }
     }
 
@@ -264,6 +269,20 @@ public enum OpenRouterParser {
         default: return nil
         }
         return calendar.nextDate(after: now, matching: components, matchingPolicy: .nextTime)
+    }
+
+    /// A day, a week, or the calendar month that ends at the reset.
+    static func windowLength(_ reset: String?, endingAt end: Date?) -> TimeInterval? {
+        guard let end else { return nil }
+        switch reset ?? "" {
+        case "daily": return Windows.day
+        case "weekly": return Windows.week
+        case "monthly":
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = TimeZone(identifier: "UTC")!
+            return calendar.date(byAdding: .month, value: -1, to: end).map { end.timeIntervalSince($0) }
+        default: return nil
+        }
     }
 
     static func money(_ amount: Double) -> String {

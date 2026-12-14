@@ -291,6 +291,10 @@ struct MeterRow: View {
                         Text(ResetText.describe(reset, now: now))
                     }
                     Spacer()
+                    if let out = meter.runsOut(now: now) {
+                        Text("out in ~\(ResetText.duration(out.timeIntervalSince(now)))").foregroundStyle(.orange)
+                        if meter.detail != nil { Text("·") }
+                    }
                     if let detail = meter.detail { Text(detail) }
                 }
                 .face(10)
@@ -438,13 +442,17 @@ enum ResetText {
     static func describe(_ date: Date, now: Date) -> String {
         let seconds = date.timeIntervalSince(now)
         if seconds <= 0 { return "now" }
-        if seconds < 86_400 {
-            let hours = Int(seconds) / 3600
-            let minutes = (Int(seconds) % 3600) / 60
-            return hours > 0 ? "\(hours)h \(minutes)m" : "\(max(minutes, 1))m"
-        }
+        if seconds < 86_400 { return duration(seconds) }
         let formatter = DateFormatter()
         formatter.setLocalizedDateFormatFromTemplate(seconds < 7 * 86_400 ? "EEE j:mm" : "MMM d")
         return formatter.string(from: date)
+    }
+
+    static func duration(_ seconds: TimeInterval) -> String {
+        let total = Int(seconds)
+        if total >= 86_400 { return "\(total / 86_400)d \((total % 86_400) / 3600)h" }
+        let hours = total / 3600
+        let minutes = (total % 3600) / 60
+        return hours > 0 ? "\(hours)h \(minutes)m" : "\(max(minutes, 1))m"
     }
 }
