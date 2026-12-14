@@ -27,6 +27,8 @@ final class UsageStore {
     ]
     @ObservationIgnored private var backoff: [ProviderID: (until: Date, attempts: Int)] = [:]
     @ObservationIgnored private var lastAttempt: [ProviderID: Date] = [:]
+    @ObservationIgnored private var resetRefresh: Task<Void, Never>?
+    @ObservationIgnored private var offlineRetry = OfflineRetry()
 
     init(providers: [any UsageProvider], settings: AppSettings) {
         self.providers = providers
@@ -43,15 +45,16 @@ final class UsageStore {
         }
     }
 
-    func refresh(force: Bool = false, manual: Bool = false) async {
+    func refresh(force: Bool = false, manual: Bool = false, only: Set<ProviderID>? = nil) async {
         guard !isRefreshing else { return }
         if !force, let lastRefresh, Date().timeIntervalSince(lastRefresh) < 120 { return }
         isRefreshing = true
         let now = Date()
         let active = providers.filter { provider in
             settings.enabled.contains(provider.id)
+                && only?.contains(provider.id) != false
                 && (backoff[provider.id]?.until ?? .distantPast) <= now
-                && (manual || now.timeIntervalSince(lastAttempt[provider.id] ?? .distantPast) >= provider.minimumInterval)
+                && (manual || only != nil || now.timeIntervalSince(lastAttempt[provider.id] ?? .distantPast) >= provider.minimumInterval)
         }
         for provider in active { lastAttempt[provider.id] = now }
         if manual {
@@ -92,8 +95,38 @@ final class UsageStore {
             }
             entries[id] = entry
         }
-        lastRefresh = Date()
+        if only == nil { lastRefresh = Date() }
         isRefreshing = false
+        scheduleFollowUps(after: results)
+    }
+
+    private func scheduleFollowUps(after results: [(ProviderID, Result<UsageSnapshot, FetchError>)]) {
+        let offline = Set(results.compactMap { id, result in
+            if case .failure(.network) = result { return id }
+            return nil
+        })
+        let retry = offlineRetry.record(refreshed: Set(results.map(\.0)), offline: offline)
+        if !retry.isEmpty {
+            Task { await refreshLater(at: Date().addingTimeInterval(FollowUp.offlineRetry), only: retry) }
+        }
+
+        resetRefresh?.cancel()
+        resetRefresh = nil
+        let current = Dictionary(uniqueKeysWithValues: settings.enabled.compactMap { id in
+            entries[id].flatMap { $0.error == nil ? $0.snapshot : nil }.map { (id, $0) }
+        })
+        guard let next = FollowUp.afterNextReset(current, now: Date()) else { return }
+        resetRefresh = Task { [weak self] in
+            await self?.refreshLater(at: next.at, only: next.ids, clearing: true)
+        }
+    }
+
+    private func refreshLater(at date: Date, only ids: Set<ProviderID>, clearing: Bool = false) async {
+        try? await Task.sleep(for: .seconds(max(0, date.timeIntervalSinceNow)))
+        while isRefreshing, !Task.isCancelled { try? await Task.sleep(for: .seconds(1)) }
+        guard !Task.isCancelled else { return }
+        if clearing { resetRefresh = nil }
+        await refresh(force: true, only: ids)
     }
 
     func loadBreakdown(_ id: ProviderID) async {

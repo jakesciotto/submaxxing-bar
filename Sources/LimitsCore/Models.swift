@@ -54,6 +54,9 @@ public struct UsageSnapshot: Sendable, Equatable, Codable {
 
     public var peakPercent: Double? { meters.filter { $0.kind == .quota }.map(\.usedPercent).max() }
 
+    /// The first reset after this snapshot's fetch. From that time on, the meters are out of date.
+    public var nextReset: Date? { meters.compactMap(\.resetsAt).filter { $0 > fetchedAt }.min() }
+
     public var groups: [String] {
         meters.filter { $0.kind == .quota }.compactMap(\.group).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
     }
