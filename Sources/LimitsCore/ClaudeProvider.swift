@@ -60,21 +60,21 @@ public struct ClaudeProvider: UsageProvider {
 }
 
 public enum ClaudeParser {
-    static let windows: [(key: String, label: String)] = [
-        ("five_hour", "Session"),
-        ("seven_day", "Weekly"),
-        ("seven_day_opus", "Opus weekly"),
-        ("seven_day_sonnet", "Sonnet weekly"),
+    static let windows: [(key: String, label: String, length: TimeInterval)] = [
+        ("five_hour", "Session", Windows.session),
+        ("seven_day", "Weekly", Windows.week),
+        ("seven_day_opus", "Opus weekly", Windows.week),
+        ("seven_day_sonnet", "Sonnet weekly", Windows.week),
     ]
 
     public static func parse(_ data: Data, plan: String?, now: Date) throws -> UsageSnapshot {
         let root = try JSONValue.object(data)
         var meters: [Meter] = []
-        for (key, label) in windows {
-            if let meter = window(root[key], label: label) { meters.append(meter) }
+        for (key, label, length) in windows {
+            if let meter = window(root[key], label: label, length: length) { meters.append(meter) }
         }
         if root["seven_day"] == nil || root["seven_day"] is NSNull,
-           let apps = window(root["seven_day_oauth_apps"], label: "Weekly") {
+           let apps = window(root["seven_day_oauth_apps"], label: "Weekly", length: Windows.week) {
             meters.append(apps)
         }
         meters.append(contentsOf: scopedWeekly(root["limits"], excluding: Set(meters.map(\.label))))
@@ -91,7 +91,7 @@ public enum ClaudeParser {
             else { return nil }
             let label = "\(name) weekly"
             guard !existing.contains(label) else { return nil }
-            return Meter(label: label, usedPercent: percent, resetsAt: JSONValue.date(limit["resets_at"]))
+            return Meter(label: label, usedPercent: percent, resetsAt: JSONValue.date(limit["resets_at"]), window: Windows.week)
         }
     }
 
@@ -108,11 +108,11 @@ public enum ClaudeParser {
         return Meter(label: "Extra usage", usedPercent: percent, detail: detail, kind: .spend)
     }
 
-    static func window(_ value: Any?, label: String) -> Meter? {
+    static func window(_ value: Any?, label: String, length: TimeInterval) -> Meter? {
         guard let window = value as? [String: Any], let used = JSONValue.number(window["utilization"]) else {
             return nil
         }
-        return Meter(label: label, usedPercent: used, resetsAt: JSONValue.date(window["resets_at"]))
+        return Meter(label: label, usedPercent: used, resetsAt: JSONValue.date(window["resets_at"]), window: length)
     }
 
     public static func planLabel(type: String?, tier: String?) -> String? {

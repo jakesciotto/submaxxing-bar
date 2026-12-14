@@ -45,7 +45,8 @@ public enum CodexParser {
             if reset == nil, let after = JSONValue.number(window["reset_after_seconds"]) {
                 reset = now.addingTimeInterval(after)
             }
-            meters.append(Meter(label: label(seconds: JSONValue.number(window["limit_window_seconds"])), usedPercent: used, resetsAt: reset))
+            let seconds = JSONValue.number(window["limit_window_seconds"])
+            meters.append(Meter(label: label(seconds: seconds), usedPercent: used, resetsAt: reset, window: seconds.flatMap { $0 > 0 ? $0 : nil }))
         }
         if let credits = workspaceCredits(root["spend_control"]) { meters.append(credits) }
         let plan = JSONValue.capitalized(root["plan_type"] as? String ?? planFallback)

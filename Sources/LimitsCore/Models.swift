@@ -28,15 +28,37 @@ public struct Meter: Sendable, Equatable, Codable, Identifiable {
     public let detail: String?
     public let kind: Kind
     public let group: String?
+    /// The length of the window that ends at `resetsAt`, in seconds.
+    public let window: TimeInterval?
 
-    public init(label: String, usedPercent: Double, resetsAt: Date? = nil, detail: String? = nil, kind: Kind = .quota, group: String? = nil) {
+    public init(label: String, usedPercent: Double, resetsAt: Date? = nil, detail: String? = nil, kind: Kind = .quota, group: String? = nil, window: TimeInterval? = nil) {
         self.label = label
         self.usedPercent = usedPercent
         self.resetsAt = resetsAt
         self.detail = detail
         self.kind = kind
         self.group = group
+        self.window = window
     }
+
+    public static let paceStartsAt = 0.1
+
+    /// When a quota meter hits 100% if use keeps the average rate it has had since the window opened.
+    /// Nil if that time falls after the reset, or if less than a tenth of the window has passed.
+    public func runsOut(now: Date) -> Date? {
+        guard kind == .quota, let window, window > 0, let resetsAt, usedPercent > 0, usedPercent < 100 else { return nil }
+        let left = resetsAt.timeIntervalSince(now)
+        let elapsed = window - left
+        guard left > 0, elapsed >= window * Self.paceStartsAt else { return nil }
+        let out = now.addingTimeInterval((100 - usedPercent) * elapsed / usedPercent)
+        return out < resetsAt ? out : nil
+    }
+}
+
+public enum Windows {
+    public static let session: TimeInterval = 5 * 3600
+    public static let day: TimeInterval = 86_400
+    public static let week: TimeInterval = 7 * 86_400
 }
 
 public struct UsageSnapshot: Sendable, Equatable, Codable {

@@ -133,6 +133,7 @@ public struct AntigravityProvider: UsageProvider {
 
 public enum AntigravityParser {
     static let windowOrder = ["5h": 0, "daily": 1, "weekly": 2]
+    static let windowLength = ["5h": Windows.session, "daily": Windows.day, "weekly": Windows.week]
 
     public static func parse(_ data: Data, now: Date) throws -> UsageSnapshot {
         let root = try JSONValue.object(data)
@@ -150,7 +151,8 @@ public enum AntigravityParser {
                     label: "\(name) \(window)",
                     usedPercent: min(100, max(0, (1 - remaining) * 100)),
                     resetsAt: JSONValue.date(bucket["resetTime"]),
-                    group: window == "5h" ? "Session" : nil
+                    group: window == "5h" ? "Session" : nil,
+                    window: windowLength[window]
                 ))
             }
         }

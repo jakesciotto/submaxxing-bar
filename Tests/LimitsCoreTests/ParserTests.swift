@@ -17,6 +17,7 @@ import Testing
     #expect(snapshot.meters.map(\.label) == ["Session", "Weekly", "Fable weekly", "Extra usage"])
     #expect(snapshot.meters[3].kind == .spend)
     #expect(snapshot.meters[3].detail == "$312 / $500")
+    #expect(snapshot.meters.map(\.window) == [Windows.session, Windows.week, Windows.week, nil])
     #expect(snapshot.peakPercent == 13)
     #expect(ClaudeParser.planLabel(type: "team", tier: "default_claude_max_5x") == "Team")
     #expect(ClaudeParser.planLabel(type: "max", tier: "default_claude_max_20x") == "Max 20x")
@@ -40,6 +41,7 @@ import Testing
     #expect(snapshot.meters[1].resetsAt == now.addingTimeInterval(3600))
     #expect(snapshot.meters[2].kind == .spend)
     #expect(snapshot.meters[2].detail == "1,240 / 20,000")
+    #expect(snapshot.meters.map(\.window) == [18_000, 604_800, nil])
 }
 
 @Test func cursorComputesPercentFromCentsAndSkipsDisabledOnDemand() throws {
@@ -117,6 +119,7 @@ let cursorEncryptedToken = "cursor-safe-storage:v1:djEwghcbhtGUZrQfNzxvURNwsGxX0
     let snapshot = try AntigravityParser.parse(Data(json.utf8), now: Date())
     #expect(snapshot.meters.map(\.label) == ["Gemini 5h", "Gemini weekly", "Claude/GPT 5h"])
     #expect(snapshot.meters.map(\.usedPercent) == [50, 25, 0])
+    #expect(snapshot.meters.map(\.window) == [Windows.session, Windows.week, Windows.session])
     #expect(snapshot.meters[0].resetsAt == ISO8601DateFormatter().date(from: "2026-11-11T23:25:10Z"))
     #expect(snapshot.peakPercent == 50)
     #expect(snapshot.groups == ["Session"])
@@ -202,6 +205,7 @@ let cursorEncryptedToken = "cursor-safe-storage:v1:djEwghcbhtGUZrQfNzxvURNwsGxX0
     #expect(abs(snapshot.meters[0].usedPercent - 31) < 0.001)
     #expect(snapshot.meters[0].detail == "$15.50 / $50.00")
     #expect(snapshot.meters[0].resetsAt == JSONValue.iso8601("2027-01-01T00:00:00Z"))
+    #expect(snapshot.meters.map(\.window) == [31 * Windows.day, nil])
     #expect(abs(snapshot.meters[1].usedPercent - 57.9) < 0.001)
     #expect(snapshot.meters[1].detail == "$42.10 left")
     #expect(abs(snapshot.peakPercent! - 57.9) < 0.001)
@@ -255,5 +259,6 @@ let cursorEncryptedToken = "cursor-safe-storage:v1:djEwghcbhtGUZrQfNzxvURNwsGxX0
     #expect(snapshot.meters[1].detail == "$250.00 / $1,000")
     #expect(snapshot.meters[2].resetsAt == JSONValue.iso8601("2026-12-14T00:00:00Z"))
     #expect(snapshot.meters[3].resetsAt == JSONValue.iso8601("2026-12-10T00:00:00Z"))
+    #expect(snapshot.meters.map(\.window) == [Windows.week, nil, Windows.week, Windows.day])
     #expect(snapshot.peakPercent == 80)
 }
