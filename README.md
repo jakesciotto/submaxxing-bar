@@ -1,6 +1,6 @@
 # submaxxing bar
 
-menu bar meters for your claude, codex, cursor, antigravity and openrouter limits.
+menu bar meters for your claude, codex, cursor, antigravity and openrouter limits. if your pace runs out before a limit resets, the meter says when (not cursor yet).
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/jakesciotto/submaxxing-bar/main/install.sh | bash
