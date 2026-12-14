@@ -87,6 +87,7 @@ enum HTTP {
     }
 
     static let session = URLSession(configuration: .ephemeral)
+    static let userAgent = "SubmaxxingBar/" + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev")
 
     static func get(_ url: URL, headers: [String: String], rejected: (Int) -> FetchError) async throws -> Data {
         try await send(url, method: "GET", body: nil, headers: headers, rejected: rejected)
@@ -101,7 +102,7 @@ enum HTTP {
         request.httpMethod = method
         request.httpBody = body
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue("SubmaxxingBar/0.1", forHTTPHeaderField: "User-Agent")
+        request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
         for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
         let (data, response) = try await session.data(for: request)
         let http = response as? HTTPURLResponse
