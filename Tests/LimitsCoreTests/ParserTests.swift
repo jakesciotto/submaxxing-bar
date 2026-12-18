@@ -46,7 +46,7 @@ import Testing
 
 @Test func cursorComputesPercentFromCentsAndSkipsDisabledOnDemand() throws {
     let json = """
-    {"billingCycleEnd":"2026-11-22T00:00:00.000Z","membershipType":"pro",
+    {"billingCycleStart":"2026-10-22T00:00:00.000Z","billingCycleEnd":"2026-11-22T00:00:00.000Z","membershipType":"pro",
      "individualUsage":{"plan":{"enabled":true,"used":1480,"limit":2000},
                         "onDemand":{"enabled":false,"used":0,"limit":null}}}
     """
@@ -55,6 +55,7 @@ import Testing
     #expect(snapshot.meters.count == 1)
     #expect(snapshot.meters[0].usedPercent == 74)
     #expect(snapshot.meters[0].detail == "$15 / $20")
+    #expect(abs(try #require(snapshot.meters[0].window) - 31 * 86_400) < 1)
 }
 
 @Test func cursorRejectsAnUnknownFormatInsteadOfShowingZero() {

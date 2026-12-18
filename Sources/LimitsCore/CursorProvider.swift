@@ -184,15 +184,18 @@ public enum CursorParser {
     public static func parse(_ data: Data, membership: String?, now: Date) throws -> UsageSnapshot {
         let root = try JSONValue.object(data)
         let reset = JSONValue.date(root["billingCycleEnd"])
+        let cycle = JSONValue.date(root["billingCycleStart"]).flatMap { start in
+            reset.map { $0.timeIntervalSince(start) }.flatMap { $0 > 0 ? $0 : nil }
+        }
         let individual = root["individualUsage"] as? [String: Any] ?? [:]
         var meters: [Meter] = []
         if let plan = individual["plan"] as? [String: Any], plan["enabled"] as? Bool != false {
             let used = JSONValue.number(plan["used"])
             let limit = JSONValue.number(plan["limit"])
             if let used, let limit, limit > 0 {
-                meters.append(Meter(label: "Included", usedPercent: used / limit * 100, resetsAt: reset, detail: dollars(used, of: limit)))
+                meters.append(Meter(label: "Included", usedPercent: used / limit * 100, resetsAt: reset, detail: dollars(used, of: limit), window: cycle))
             } else if let percent = JSONValue.number(plan["totalPercentUsed"]) {
-                meters.append(Meter(label: "Included", usedPercent: percent, resetsAt: reset))
+                meters.append(Meter(label: "Included", usedPercent: percent, resetsAt: reset, window: cycle))
             }
         }
         if let onDemand = individual["onDemand"] as? [String: Any], onDemand["enabled"] as? Bool == true,
