@@ -3,23 +3,25 @@ import Foundation
 public struct ModelShare: Sendable, Equatable, Identifiable {
     public var id: String { model }
     public let model: String
-    public let session: Double
-    public let weekly: Double
+    public let recent: Double
+    public let overall: Double
 
-    public init(model: String, session: Double, weekly: Double) {
+    public init(model: String, recent: Double, overall: Double) {
         self.model = model
-        self.session = session
-        self.weekly = weekly
+        self.recent = recent
+        self.overall = overall
     }
 }
 
 public struct Breakdown: Sendable, Equatable {
     public let rows: [ModelShare]
     public let computedAt: Date
+    public let failure: String?
 
-    public init(rows: [ModelShare], computedAt: Date) {
+    public init(rows: [ModelShare], computedAt: Date, failure: String? = nil) {
         self.rows = rows
         self.computedAt = computedAt
+        self.failure = failure
     }
 }
 
@@ -76,30 +78,33 @@ public enum ModelBreakdown {
     }
 
     static func aggregate(_ records: [Record], now: Date) -> [ModelShare] {
+        aggregate(records, now: now, recentSince: now.addingTimeInterval(-sessionWindow), overallSince: now.addingTimeInterval(-weeklyWindow))
+    }
+
+    static func aggregate(_ records: [Record], now: Date, recentSince: Date, overallSince: Date, name: (String) -> String = displayName) -> [ModelShare] {
         var seen = Set<String>()
-        var session: [String: Double] = [:]
-        var weekly: [String: Double] = [:]
+        var recent: [String: Double] = [:]
+        var overall: [String: Double] = [:]
         for record in records {
             if let key = record.key, !seen.insert(key).inserted { continue }
-            let age = now.timeIntervalSince(record.time)
-            guard age >= 0, age <= weeklyWindow else { continue }
-            let name = displayName(record.model)
-            weekly[name, default: 0] += record.weight
-            if age <= sessionWindow { session[name, default: 0] += record.weight }
+            guard record.time <= now else { continue }
+            let label = name(record.model)
+            if record.time >= overallSince { overall[label, default: 0] += record.weight }
+            if record.time >= recentSince { recent[label, default: 0] += record.weight }
         }
-        let sessionTotal = session.values.reduce(0, +)
-        let weeklyTotal = weekly.values.reduce(0, +)
-        guard weeklyTotal > 0 else { return [] }
-        return weekly
-            .map { name, weight in
+        let recentTotal = recent.values.reduce(0, +)
+        let overallTotal = overall.values.reduce(0, +)
+        guard recentTotal + overallTotal > 0 else { return [] }
+        return Set(recent.keys).union(overall.keys)
+            .map { label in
                 ModelShare(
-                    model: name,
-                    session: sessionTotal > 0 ? (session[name] ?? 0) / sessionTotal : 0,
-                    weekly: weight / weeklyTotal
+                    model: label,
+                    recent: recentTotal > 0 ? (recent[label] ?? 0) / recentTotal : 0,
+                    overall: overallTotal > 0 ? (overall[label] ?? 0) / overallTotal : 0
                 )
             }
-            .filter { $0.weekly >= 0.005 || $0.session >= 0.005 }
-            .sorted { ($0.weekly, $0.model) > ($1.weekly, $1.model) }
+            .filter { $0.overall >= 0.005 || $0.recent >= 0.005 }
+            .sorted { ($0.overall, $0.recent, $0.model) > ($1.overall, $1.recent, $1.model) }
     }
 
     public static func displayName(_ model: String) -> String {

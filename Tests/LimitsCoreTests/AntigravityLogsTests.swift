@@ -55,7 +55,7 @@ private func call(name: String?, id: String, input: UInt64, output: UInt64, cach
     #expect(records.count == 3)
     let rows = ModelBreakdown.aggregate(records, now: now)
     #expect(rows.map(\.model) == ["Gemini 4 Hydrogen", "gemini-4-argon"])
-    #expect(rows[0].session == 1)
-    #expect(rows[0].weekly == 0.8)
-    #expect(rows[1].weekly == 0.2)
+    #expect(rows[0].recent == 1)
+    #expect(rows[0].overall == 0.8)
+    #expect(rows[1].overall == 0.2)
 }

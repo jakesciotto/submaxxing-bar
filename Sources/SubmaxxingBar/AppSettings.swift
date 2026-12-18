@@ -34,14 +34,27 @@ extension ProviderID {
         }
     }
 
-    var hasLocalLogs: Bool { self == .claude || self == .codex || self == .antigravity }
+    var hasBreakdown: Bool { self != .openrouter }
 
     var breakdownNote: String {
         switch self {
         case .codex: "Codex on this Mac, share of tokens"
         case .antigravity: "agy CLI on this Mac, share of tokens"
+        case .cursor: "Cursor dashboard, share of cost"
         default: "Claude Code on this Mac, share of tokens"
         }
+    }
+
+    var breakdownColumns: (recent: String, overall: String) {
+        self == .cursor ? ("7d", "cycle") : ("5h", "7d")
+    }
+
+    var breakdownEmpty: String {
+        self == .cursor ? "No Cursor usage in 7 days or this cycle." : "No local usage in 7 days."
+    }
+
+    var breakdownLoading: String {
+        self == .cursor ? "Loading…" : "Reading logs…"
     }
 
     var shortName: String {

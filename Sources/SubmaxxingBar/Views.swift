@@ -182,7 +182,7 @@ struct ProviderSection: View {
                     Text("No limits reported.").face(11).foregroundStyle(.secondary)
                 }
                 ForEach(meters) { MeterRow(meter: $0, now: now) }
-                if id.hasLocalLogs { BreakdownSection(id: id, store: store) }
+                if id.hasBreakdown { BreakdownSection(id: id, store: store) }
             }
             if let error = entry.error {
                 Text(error.message)
@@ -219,8 +219,8 @@ struct BreakdownSection: View {
                     Text("By model")
                     Spacer()
                     if expanded {
-                        Text("5h").frame(width: Self.column, alignment: .trailing)
-                        Text("7d").frame(width: Self.column, alignment: .trailing)
+                        Text(id.breakdownColumns.recent).frame(width: Self.column, alignment: .trailing)
+                        Text(id.breakdownColumns.overall).frame(width: Self.column, alignment: .trailing)
                     }
                 }
                 .contentShape(Rectangle())
@@ -230,15 +230,21 @@ struct BreakdownSection: View {
             .foregroundStyle(.secondary)
             if expanded {
                 if let breakdown = store.breakdowns[id] {
-                    if breakdown.rows.isEmpty {
-                        Text("No local usage in 7 days.").face(10).foregroundStyle(.tertiary).padding(.leading, 12)
+                    if let failure = breakdown.failure {
+                        Text(failure)
+                            .face(10)
+                            .foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.leading, 12)
+                    } else if breakdown.rows.isEmpty {
+                        Text(id.breakdownEmpty).face(10).foregroundStyle(.tertiary).padding(.leading, 12)
                     }
                     ForEach(breakdown.rows) { row in
                         HStack(spacing: 4) {
                             Text(row.model)
                             Spacer()
-                            Text(Self.percent(row.session)).frame(width: Self.column, alignment: .trailing)
-                            Text(Self.percent(row.weekly)).frame(width: Self.column, alignment: .trailing)
+                            Text(Self.percent(row.recent)).frame(width: Self.column, alignment: .trailing)
+                            Text(Self.percent(row.overall)).frame(width: Self.column, alignment: .trailing)
                         }
                         .face(11)
                         .monospacedDigit()
@@ -246,7 +252,7 @@ struct BreakdownSection: View {
                     }
                     Text(id.breakdownNote).face(9).foregroundStyle(.tertiary).padding(.leading, 12)
                 } else {
-                    Text("Reading logs…").face(10).foregroundStyle(.tertiary).padding(.leading, 12)
+                    Text(id.breakdownLoading).face(10).foregroundStyle(.tertiary).padding(.leading, 12)
                 }
             }
         }

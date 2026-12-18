@@ -4,6 +4,15 @@ import LimitsCore
 let arguments = CommandLine.arguments
 
 if arguments.contains("--breakdown") {
+    func show(_ id: ProviderID, _ breakdown: Breakdown, cold: TimeInterval, warm: TimeInterval?) {
+        let timing = warm.map { String(format: "%.2fs cold, %.2fs warm", cold, $0) } ?? String(format: "%.2fs", cold)
+        print("== \(id.displayName): \(timing)")
+        if let failure = breakdown.failure { print("  \(failure)") }
+        let (recent, overall) = id.breakdownColumns
+        for row in breakdown.rows {
+            print(String(format: "  %@ %@ %5.1f%%   %@ %5.1f%%", row.model.padding(toLength: 24, withPad: " ", startingAt: 0) as NSString, recent as NSString, row.recent * 100, overall as NSString, row.overall * 100))
+        }
+    }
     Task {
         for id in [ProviderID.claude, .codex, .antigravity] {
             let index = BreakdownIndex(provider: id)
@@ -11,11 +20,13 @@ if arguments.contains("--breakdown") {
             let first = await index.compute()
             let cold = Date().timeIntervalSince(start)
             _ = await index.compute()
-            let warm = Date().timeIntervalSince(start) - cold
-            print("== \(id.displayName): \(String(format: "%.2f", cold))s cold, \(String(format: "%.2f", warm))s warm")
-            for row in first.rows {
-                print(String(format: "  %-16@ 5h %5.1f%%   7d %5.1f%%", row.model as NSString, row.session * 100, row.weekly * 100))
-            }
+            show(id, first, cold: cold, warm: Date().timeIntervalSince(start) - cold)
+        }
+        if arguments.contains("--cursor") {
+            await CursorProvider().resetDeniedAccess()
+            let start = Date()
+            let breakdown = await CursorBreakdown.load()
+            show(.cursor, breakdown, cold: Date().timeIntervalSince(start), warm: nil)
         }
         exit(0)
     }

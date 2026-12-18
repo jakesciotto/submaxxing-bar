@@ -14,6 +14,12 @@ public struct CursorProvider: UsageProvider {
     }
 
     public func fetch() async throws -> FetchResult {
+        let session = try await Self.session()
+        let data = try await Self.summary(cookie: session.cookie)
+        return try FetchResult.parse(data) { try CursorParser.parse($0, membership: session.membership, now: Date()) }
+    }
+
+    static func session() async throws -> (cookie: String, membership: String?) {
         let path = FileManager.default.homeDirectoryForCurrentUser
             .appending(path: "Library/Application Support/Cursor/User/globalStorage/state.vscdb").path
         guard FileManager.default.fileExists(atPath: path) else { throw FetchError.notConfigured }
@@ -29,13 +35,15 @@ public struct CursorProvider: UsageProvider {
         guard let subject = claims["sub"] as? String, let userID = subject.split(separator: "|").last else {
             throw FetchError.badResponse("Token has no user ID.")
         }
-        let data = try await HTTP.get(
-            URL(string: "https://cursor.com/api/usage-summary")!,
-            headers: ["Cookie": "WorkosCursorSessionToken=\(userID)%3A%3A\(token)"],
-            rejected: { .needsSignIn("Sign-in rejected (\($0)). Open Cursor.") }
-        )
-        let membership = values[Self.membershipKey]
-        return try FetchResult.parse(data) { try CursorParser.parse($0, membership: membership, now: Date()) }
+        return ("WorkosCursorSessionToken=\(userID)%3A%3A\(token)", values[Self.membershipKey])
+    }
+
+    static func summary(cookie: String) async throws -> Data {
+        try await HTTP.get(URL(string: "https://cursor.com/api/usage-summary")!, headers: ["Cookie": cookie], rejected: rejected)
+    }
+
+    static func rejected(_ code: Int) -> FetchError {
+        .needsSignIn("Sign-in rejected (\(code)). Open Cursor.")
     }
 
     static func plaintext(_ stored: String) async throws -> String {
