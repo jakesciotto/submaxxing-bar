@@ -14,6 +14,8 @@ cursor encrypts its sign-in token. the app waits for you to click refresh, then 
 - always allow: no more prompts, but any process you run can then read cursor's key, and every secret cursor stores, through `security`.
 - deny: no more prompts until you click refresh.
 
+the popover splits your cursor use by model, as a share of cost over 7 days and over the billing cycle. it reads the usage events behind cursor's dashboard. cursor doesn't document them, so a cursor update can hide the split until the app catches up. the meters still work. requests on auto show as auto, because cursor doesn't say which model it picked.
+
 ## openrouter
 
 paste an api key into settings. the bar shows the key's spend limit, any org guardrail or workspace budgets on it, and the daily cap on `:free` models once you use them, each with its reset (00:00 utc: daily, monday, or the 1st). a management key also shows your account credits. the key goes in your login keychain as "Submaxxing Bar", never in a file. 0.1.9 and older kept it in `~/Library/Application Support/Submaxxing Bar/openrouter-key`; the app moves it to the keychain and deletes that file. `OPENROUTER_API_KEY` overrides it.

@@ -130,10 +130,14 @@ final class UsageStore {
     }
 
     func loadBreakdown(_ id: ProviderID) async {
-        guard let index = indexes[id], !loadingBreakdowns.contains(id) else { return }
-        if let existing = breakdowns[id], Date().timeIntervalSince(existing.computedAt) < 300 { return }
+        guard id.hasBreakdown, settings.enabled.contains(id), !loadingBreakdowns.contains(id) else { return }
+        if let existing = breakdowns[id], existing.failure == nil, Date().timeIntervalSince(existing.computedAt) < 300 { return }
         loadingBreakdowns.insert(id)
-        breakdowns[id] = await index.compute()
+        if let index = indexes[id] {
+            breakdowns[id] = await index.compute()
+        } else if id == .cursor {
+            breakdowns[id] = await CursorBreakdown.load()
+        }
         loadingBreakdowns.remove(id)
     }
 
@@ -188,14 +192,20 @@ final class UsageStore {
             store.entries[snapshot.provider] = Entry(snapshot: snapshot)
         }
         store.breakdowns[.claude] = Breakdown(rows: [
-            ModelShare(model: "Opus 5.5", session: 0.72, weekly: 0.58),
-            ModelShare(model: "Fable 5.2", session: 0.21, weekly: 0.34),
-            ModelShare(model: "Haiku 5.5", session: 0.07, weekly: 0.08),
+            ModelShare(model: "Opus 5.5", recent: 0.72, overall: 0.58),
+            ModelShare(model: "Fable 5.2", recent: 0.21, overall: 0.34),
+            ModelShare(model: "Haiku 5.5", recent: 0.07, overall: 0.08),
         ], computedAt: now)
-        store.breakdowns[.codex] = Breakdown(rows: [ModelShare(model: "gpt-5.6-sol", session: 1, weekly: 1)], computedAt: now)
+        store.breakdowns[.codex] = Breakdown(rows: [ModelShare(model: "gpt-5.6-sol", recent: 1, overall: 1)], computedAt: now)
+        store.breakdowns[.cursor] = Breakdown(rows: [
+            ModelShare(model: "gpt-6.3-astra-max-fast", recent: 0.52, overall: 0.47),
+            ModelShare(model: "gpt-6.3-astra-xhigh", recent: 0.31, overall: 0.36),
+            ModelShare(model: "gemini-4-hydrogen-xhigh", recent: 0.14, overall: 0.15),
+            ModelShare(model: "Auto", recent: 0.03, overall: 0.02),
+        ], computedAt: now)
         store.breakdowns[.antigravity] = Breakdown(rows: [
-            ModelShare(model: "Gemini 4 Hydrogen", session: 0.91, weekly: 0.76),
-            ModelShare(model: "Gemini 4 Argon", session: 0.09, weekly: 0.24),
+            ModelShare(model: "Gemini 4 Hydrogen", recent: 0.91, overall: 0.76),
+            ModelShare(model: "Gemini 4 Argon", recent: 0.09, overall: 0.24),
         ], computedAt: now)
         settings.expandedBreakdowns = [.claude]
         if codexExpired {

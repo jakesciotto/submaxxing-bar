@@ -88,6 +88,51 @@ let cursorEncryptedToken = "cursor-safe-storage:v1:djEwghcbhtGUZrQfNzxvURNwsGxX0
     }
 }
 
+@Test func cursorEventsWeighByCostAndSkipEventsWithoutCostOrTime() throws {
+    let json = """
+    {"totalUsageEventsCount":4,"usageEventsDisplay":[
+      {"timestamp":"1797000000000","model":"gpt-6.3-astra-max-fast","usageEventId":"a",
+       "tokenUsage":{"inputTokens":90000,"outputTokens":4000,"cacheReadTokens":0,"cacheWriteTokens":0,"totalCents":500.5}},
+      {"timestamp":"1796999900000","model":"gpt-6.3-astra","usageEventId":"b","isTokenBasedCall":false},
+      {"timestamp":"1796999800000","model":"default","usageEventId":"c","tokenUsage":{"totalCents":20.25}},
+      {"model":"gpt-6.3-astra-xhigh","usageEventId":"d","tokenUsage":{"totalCents":100}}]}
+    """
+    let page = try CursorBreakdown.parse(Data(json.utf8))
+    #expect(page.events == 4)
+    #expect(page.total == 4)
+    #expect(page.records.map(\.model) == ["gpt-6.3-astra-max-fast", "default"])
+    #expect(page.records.map(\.weight) == [500.5, 20.25])
+    #expect(page.records[0].time == Date(timeIntervalSince1970: 1_797_000_000))
+}
+
+@Test func cursorSplitKeepsEffortVariantsNamesAutoAndCountsTheCycleFromItsStart() {
+    let now = Date(timeIntervalSince1970: 1_797_000_000)
+    func record(_ key: String, _ model: String, daysAgo: Double, cents: Double) -> ModelBreakdown.Record {
+        ModelBreakdown.Record(time: now.addingTimeInterval(-daysAgo * 86_400), model: model, weight: cents, key: key)
+    }
+    let records = [
+        record("a", "claude-opus-5-5-high-fast", daysAgo: 1, cents: 60),
+        record("a", "claude-opus-5-5-high-fast", daysAgo: 1, cents: 60),
+        record("b", "claude-opus-5-5", daysAgo: 2, cents: 20),
+        record("c", "default", daysAgo: 5, cents: 20),
+    ]
+    let rows = ModelBreakdown.aggregate(
+        records, now: now, recentSince: now.addingTimeInterval(-7 * 86_400), overallSince: now.addingTimeInterval(-3 * 86_400),
+        name: CursorBreakdown.displayName
+    )
+    #expect(rows.map(\.model) == ["claude-opus-5-5-high-fast", "claude-opus-5-5", "Auto"])
+    #expect(rows.map(\.recent) == [0.6, 0.2, 0.2])
+    #expect(rows.map(\.overall) == [0.75, 0.25, 0])
+}
+
+@Test func cursorEventsReadAnEmptyPageButRejectAnUnknownFormat() throws {
+    #expect(try CursorBreakdown.parse(Data("{}".utf8)).events == 0)
+    #expect(try CursorBreakdown.parse(Data(#"{"totalUsageEventsCount":0}"#.utf8)).total == 0)
+    #expect(throws: FetchError.badResponse("Unknown Cursor usage format.")) {
+        try CursorBreakdown.parse(Data(#"{"events":[]}"#.utf8))
+    }
+}
+
 @Test func breakdownDedupesRepeatsSkipsCacheReadsAndSplitsWindows() {
     let now = Date(timeIntervalSince1970: 1_794_000_000)
     func line(_ id: String, _ model: String, hoursAgo: Double, input: Int, cacheRead: Int, output: Int) -> String {
@@ -102,9 +147,9 @@ let cursorEncryptedToken = "cursor-safe-storage:v1:djEwghcbhtGUZrQfNzxvURNwsGxX0
     ].joined(separator: "\n").utf8)
     let rows = ModelBreakdown.aggregate(ModelBreakdown.parseClaude(data), now: now)
     #expect(rows.map(\.model) == ["Fable 5.2", "Opus 5.5", "Haiku 5.5"])
-    #expect(rows[1].session == 0.75)
-    #expect(rows[0].session == 0)
-    #expect(rows[0].weekly == 0.6)
+    #expect(rows[1].recent == 0.75)
+    #expect(rows[0].recent == 0)
+    #expect(rows[0].overall == 0.6)
 }
 
 @Test func antigravityLabelsEachGroupWindowShortestFirstAndConvertsRemainingToUsed() throws {
