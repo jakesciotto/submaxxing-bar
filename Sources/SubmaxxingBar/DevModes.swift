@@ -17,7 +17,7 @@ enum Demo {
                 Meter(label: "Credits", usedPercent: 6, resetsAt: now.addingTimeInterval(20 * 86_400), detail: "1,240 / 20,000", kind: .spend),
             ], fetchedAt: now),
             UsageSnapshot(provider: .cursor, plan: "Ultra", meters: [
-                Meter(label: "Included", usedPercent: 12, resetsAt: now.addingTimeInterval(11 * 86_400), detail: "$48 / $400"),
+                Meter(label: "Included", usedPercent: 12, resetsAt: now.addingTimeInterval(11 * 86_400), detail: "$48 / $400", window: 30 * 86_400),
             ], fetchedAt: now),
             UsageSnapshot(provider: .antigravity, plan: nil, meters: [
                 Meter(label: "Gemini 5h", usedPercent: 34, resetsAt: now.addingTimeInterval(150 * 60), group: "Session", window: Windows.session),
